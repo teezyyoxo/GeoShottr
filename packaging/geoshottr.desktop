@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GeoShottr
+Comment=Geotag flight simulator screenshots
+Exec=GeoShottr
+Icon=geoshottr
+Terminal=false
+Categories=Graphics;Photography;

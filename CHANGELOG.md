@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.0.0-dev1 · First public preview
+
+### Build `5kh828`
+
+- Package the first 2.0 development preview for Windows, Linux and macOS. The standalone flight test can import verified checks without replacing notes or flagged items.
+- Fit the setup tour to its banner, simulator list and monitored folders. Explain how to reopen GeoShottr from the system tray, menu bar or desktop panel.
+
+### Build `6txbsd`
+
+- Show GeoShottr only in the notification area of the Windows walkthrough, simplify the taskbar and expand the flight checklist for setup, manual selection and toolbar choices.
+
+### Build `jmh8ck`
+
+- Explain how to install or disconnect each toolbar and plugin. Add platform-specific folder guidance and show the full GeoShottr tray menu in the Windows taskbar walkthrough.
+
+### Build `n4fap7`
+
+- Choose simulator editions and add-ons after an on-demand scan. Review individual monitor folders and output status, then open the main window with guidance for your desktop.
+
+### Build `rq82v3`
+
+- Return to the main window from Gallery with Back to GeoShottr, Esc or Close, including when opened from the tray. Expand the standalone test checklist and show Gallery in the README.
+
+### Build `6t7c2t`
+
+- Browse current and older screenshots by place or filename. Crop, compare, apply looks and 3D LUTs, adjust light and color, and export PNG, JPEG or WebP.
+- Keep edits, undo and redo across restarts. Each exported version links to its original and can reconnect to a moved source.
+- Choose watched and output folders in the setup tour. The suggested Pictures/GeoShottr folder is created on Finish. Select a font and color theme in Settings.
+- Follow an offline desktop map that zooms with speed and altitude. Choose manual, notification or automatic stable release updates.
+- Display 2.0.0-dev on preview builds and reserve 2.0.0 for the tagged release.
+
+### Build `qsbwe2`
+
+- Add experimental direct HDR capture for the MSFS shortcut and toolbar. Windows HDR produces 16-bit HDR PNGs, with tone-mapped SDR JPEGs and previews.
+- Direct capture uses the output resolution. An 8K internal render displayed at 4K produces a 4K shot. Live HDR and 8K capture still need hardware testing.
+- Save personal defaults, restore them in Settings or load them at launch. Settings opens on General. About shows the version, build ID and GitHub link.
+- Add a screenshot FAQ and include the capture caveats in every generated release.
+
+### Earlier preview changes
+
+- Keep your original PNG pixels with GPS, corrected altitude in meters and an offline location label. Choose an optional JPEG copy for photo apps.
+- Browse recent screenshots in a compact desktop window. Customize folders, filenames, export formats, units, shortcut, theme and tray behavior.
+- Take a screenshot with the MSFS window in front, or keep using your usual screenshot key.
+- Try the optional MSFS toolbar and X-Plane Plugins menu. Setup can detect installations, add or repair a panel and remove unchanged files later.
+- Add experimental X-Plane 11 and 12 support on Windows, Linux and macOS.
+- Check the self-test and rotating local logs, retry failed exports and verify downloads with SHA-256.
+
+
 Version 1.8.0
 - **Image conversion quality significantly improved.** PNG screenshots are now converted to JPEG in a single encoding pass using optimized Pillow settings (`quality=100`, `subsampling=0`, `progressive`). This prevents the quality loss previously caused by double-encoding and preserves finer UI details in screenshots.
 - **Refactored resource path handling for PyInstaller builds.** Updated the `resource_path()` helper to safely detect bundled environments using `getattr(sys, "frozen", False)` and `sys._MEIPASS`, improving compatibility when running GeoShottr both from source and as a packaged executable.

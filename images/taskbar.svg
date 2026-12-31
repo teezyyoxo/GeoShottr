@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="664" height="264" viewBox="0 0 664 264">
+  <defs>
+    <radialGradient id="sky" cx=".4" cy=".72" r=".72">
+      <stop stop-color="#143b82"/><stop offset=".6" stop-color="#0b2047"/><stop offset="1" stop-color="#081429"/>
+    </radialGradient>
+    <linearGradient id="crest" x1=".15" y1="0" x2=".38" y2=".85">
+      <stop stop-color="#579fed"/><stop offset=".36" stop-color="#235dd0"/><stop offset=".75" stop-color="#132d81"/><stop offset="1" stop-color="#091846"/>
+    </linearGradient>
+    <linearGradient id="roll" x1=".01" y1=".18" x2=".58" y2=".66">
+      <stop stop-color="#0c2c73"/><stop offset=".36" stop-color="#2665db"/><stop offset=".63" stop-color="#458cf5"/><stop offset=".8" stop-color="#1856d3"/><stop offset="1" stop-color="#0a2076"/>
+    </linearGradient>
+    <linearGradient id="curl" x1=".24" y1=".16" x2=".49" y2=".78">
+      <stop stop-color="#7ad4ff"/><stop offset=".17" stop-color="#4397fa"/><stop offset=".42" stop-color="#2554d4"/><stop offset=".78" stop-color="#10286b"/><stop offset="1" stop-color="#081942"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1=".5" x2=".66" y2=".5">
+      <stop stop-color="#1d4490"/><stop offset=".54" stop-color="#67c4ff"/><stop offset=".82" stop-color="#2664dd"/><stop offset="1" stop-color="#10245c"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2=".3">
+      <stop stop-color="#192133"/><stop offset=".44" stop-color="#202c48"/><stop offset="1" stop-color="#181e2c"/>
+    </linearGradient>
+    <linearGradient id="tiles" x1="0" y1="0" x2=".86" y2="1">
+      <stop stop-color="#75d5ff"/><stop offset=".42" stop-color="#2eb9ff"/><stop offset="1" stop-color="#0a85f7"/>
+    </linearGradient>
+    <linearGradient id="browser" x1="0" y1="0" x2=".67" y2="1">
+      <stop stop-color="#7af5bc"/><stop offset=".45" stop-color="#20c7c3"/><stop offset="1" stop-color="#1371e3"/>
+    </linearGradient>
+    <linearGradient id="folder" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffe583"/><stop offset="1" stop-color="#ffc243"/>
+    </linearGradient>
+  </defs>
+  <g id="wallpaper">
+    <path fill="url(#sky)" d="M0 0H664V216H0Z"/>
+    <path fill="url(#crest)" d="M0 139C152 108 195 10 347 10C470 10 388 213 643 216H0Z"/>
+    <path fill="url(#roll)" d="M0 161C118 155 240 9 348 10C439 12 348 173 590 216H0Z"/>
+    <path fill="url(#curl)" d="M0 195C157 144 246 31 347 31C437 31 348 189 585 216H0Z"/>
+    <path fill="url(#roll)" d="M29 216C179 159 269 27 353 31C436 37 347 196 534 216Z"/>
+    <path fill="url(#curl)" d="M56 216C193 181 254 63 352 63C440 63 313 211 562 216Z"/>
+    <path fill="none" stroke="url(#edge)" stroke-width="1" d="M56 216C193 181 254 63 352 63C440 63 313 211 562 216"/>
+    <path fill="url(#crest)" d="M144 216C245 174 263 85 345 85C390 85 385 208 495 216Z"/>
+    <path fill="url(#roll)" d="M185 216C267 187 302 100 346 100C403 100 351 216 477 216Z"/>
+    <path fill="url(#crest)" d="M214 216C316 191 369 101 441 101C545 101 584 210 664 126V216Z"/>
+    <path fill="url(#curl)" d="M280 216C371 184 489 152 664 187V216Z"/>
+  </g>
+  <g id="bar">
+    <path fill="url(#glass)" d="M0 0H664V48H0Z"/>
+    <path fill="#bbd8ff" opacity=".2" d="M0 0H664V1H0Z"/>
+  </g>
+  <g id="pinned">
+    <rect width="176" height="44" fill="none"/>
+    <!-- Start, Search, File Explorer and browser. The tray is drawn separately. -->
+    <path fill="url(#tiles)" d="M11 11H21V21H11ZM23 11H33V21H23ZM11 23H21V33H11ZM23 23H33V33H23Z"/>
+    <g stroke="#eef4ff" stroke-width="2" fill="none" stroke-linecap="round">
+      <circle cx="68" cy="20" r="8.2"/><path d="M62 26L56 32"/>
+    </g>
+    <path fill="#ffb52d" d="M98 15Q98 13 100 13H107L110 16H120Q122 16 122 18V29Q122 31 120 31H100Q98 31 98 29Z"/>
+    <path fill="#e5f4ff" d="M99 17H121V21H99Z"/>
+    <path fill="url(#folder)" d="M98 19H122V29Q122 31 120 31H100Q98 31 98 29Z"/>
+    <path fill="#167bea" d="M106 25H114V28H106Z"/>
+    <circle cx="154" cy="22" r="11.5" fill="url(#browser)"/>
+    <path fill="#1647bd" d="M143 23Q147 16 156 20Q148 20 151 26Q154 32 163 27Q158 36 149 32Q143 29 143 23Z"/>
+    <path fill="#68e8b5" d="M151 12Q159 9 164 17Q167 24 161 25Q154 26 153 22Q162 23 158 17Q156 14 151 12Z"/>
+  </g>
+  <g id="notification" fill="none" stroke="#f1f6ff" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.45">
+    <rect width="110" height="24" stroke="none"/>
+    <path d="M6 14L11 9L16 14"/>
+    <path d="M66 9Q74 2 82 9M69 12Q74 7 79 12M72 15Q74 13 76 15M74 17V17.4" stroke-width="1.7"/>
+    <path d="M90 10H93L97 6V18L93 14H90ZM100 9Q103 12 100 15M103 6.5Q108 12 103 17.5"/>
+  </g>
+</svg>

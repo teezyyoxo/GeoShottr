@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<style>
+body {margin:0;background:#07111b;color:#fffdf8;font:700 7.7vw/1.1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+header {position:relative;aspect-ratio:3/1}
+img {position:absolute;width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+h1 {font:inherit;position:absolute;top:11%;left:6%;display:flex;gap:1.7vw;align-items:center;margin:0;letter-spacing:-.06em}
+svg {width:.84em;height:.84em;margin-top:.13em}
+small {position:absolute;bottom:10%;left:6.4%;letter-spacing:.06em;font:500 1.48vw/1.2 Consolas,monospace}
+</style>
+<header><img alt="The last light on the horizon above the instrument panel" id="cockpit">
+<h1><svg viewBox="0 0 40 40">
+<path d="M12 3H6Q3 3 3 6V12M28 3H34Q37 3 37 6V12M3 28V34Q3 37 6 37H12M28 37H34Q37 37 37 34V28" fill="none" stroke="#ffb468" stroke-width="3.4" stroke-linecap="round"/>
+<path fill="#ffb468" transform="rotate(35 20 20)" d="M18 15V10Q18 5 20 5Q22 5 22 10V15L32 21V24L22 21V28L26 31V33L20 31.5L14 33V31L18 28V21L8 24V21Z"/>
+</svg>GeoShottr</h1>
+<small>38.2096° N &nbsp; 82.2673° W</small></header>
+<label>Choose a local cockpit screenshot <input id="file" type="file" accept="image/png,image/jpeg"></label>
+<script>
+document.querySelector("#file").addEventListener("change", event => {
+  const selected = event.target.files[0];
+  if (selected) document.querySelector("#cockpit").src = URL.createObjectURL(selected);
+});
+</script>
+</html>

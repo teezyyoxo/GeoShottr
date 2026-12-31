@@ -1,0 +1,47 @@
+# Building GeoShottr 2
+
+Build on the target OS with Python 3.13. The active application is in `src/geoshottr`. The older Python launcher forwards to it. The C# projects and 1.8 executable are historical.
+
+## Tools
+
+- Windows x64 requires Visual Studio 2022 C++ tools, a current Windows SDK with C++/WinRT and Inno Setup 6. The build reads the SimConnect headers and library from the pinned Microsoft SDK installer. Review its EULA in `.tools/msfs`.
+- Linux x64 requires a C++17 compiler, Qt desktop runtime libraries, OpenGL and the dependencies in [CI](../.github/workflows/ci.yml). The Linux build downloads a checksum-pinned appimagetool.
+- macOS requires Xcode command-line tools. A native Python produces the matching desktop architecture. The X-Plane plugin targets Intel and Apple silicon.
+- The build downloads and verifies the [X-Plane SDK](https://developer.x-plane.com/sdk/plugin-sdk-downloads/) under `.tools`. Keep SDK files out of the source tree you publish.
+
+Create and activate a virtual environment at the repository root. Then run the following commands.
+
+```sh
+python -m pip install -e ".[test,build]"
+python scripts/build.py --native-only
+python -m pytest -q
+python -m mypy src/geoshottr
+python -m ruff check src scripts tests
+python -m ruff format --check src scripts tests
+python python-simconnect-version/main.py --self-test
+python python-simconnect-version/main.py
+```
+
+For a complete build run `python scripts/build.py`. To reuse the native payload after the steps above run `python scripts/build.py --package-only`. The desktop bundle is in `dist` and installers and archives go in `artifacts`. Pass `--ui-test` to open the offline window briefly. Set `QT_QPA_PLATFORM=offscreen` for a headless test. To isolate preferences and logs for a test profile, set `GEOSHOTTR_HOME` to a disposable folder.
+
+On Windows run `./scripts/test_installer.ps1` in PowerShell. It checks a silent setup and uninstall under a new build folder, comparing installed and portable executables. The component tests create disposable simulator directories. Use `python scripts/release.py --local` to produce local Windows checksums.
+
+## Test materials
+
+The Windows bridge checks the active monitor’s [DXGI color space](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range) for each shot. [Windows Graphics Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture) supplies FP16 scRGB on HDR displays. The encoder maps that frame to 16-bit BT.2100 PQ with [PNG cICP signaling](https://www.w3.org/TR/png-3/#cICP-chunk). This conversion quantizes color. The subsequent GPS pass preserves the encoded image data. The SDR JPEG and preview apply a highlight roll-off after decoding PQ.
+
+Install ExifTool on PATH or set `EXIFTOOL` to the executable to enable independent GPS verification. Run `python scripts/check_captures.py "path/to/Captures"` on 1.x Game Bar captures with matching JPEGs under Geotagged. The script reads the originals, exports from temporary copies and checks the original hashes again. The 1.x fixture reader interprets the old altitude field as feet. It is a regression test for this dataset, not a migration command.
+
+The MSFS package uses a checked-in SDK-compiled SPB. If you edit [the registration](../addons/msfs/Panel/GeoShottr.xml), build [the project](../addons/msfs/Project.xml) with the official MSFS 2024 Package Tool, review its report and replace the SPB and its SHA-256 in `scripts/payload.py`. The script creates separate layouts and manifests for 2020 and 2024. Flight-test both. The plugin and panel are optional clients of the same desktop app.
+
+Run `python scripts/places.py` only to update the bundled offline index. The Natural Earth 5.1.2 inputs have fixed hashes. The [GeoNames cities5000](https://download.geonames.org/export/dump/) feed changes regularly. The original input SHA-256 was `b33e6f8204ca6c68854624b66a419b0263f68b1322539a58be4170670a30149f`. Review changes to place tests and attribution before replacing the database. Rebuild icons with `python scripts/icons.py`. The banner layout takes a local cockpit image in [banner.html](banner.html).
+
+## Releases
+
+Use `2.0.0-dev1` in `pyproject.toml` for tag `v2.0.0-dev1`. About, installer names, downloads and release notes keep the preview suffix. Simulator packages use the numeric target. A preview can update to the matching stable version. PyInstaller includes a release marker only for the matching Git tag. Untagged builds of a numeric release show `-dev` in About. Run with `--gallery` to open the library first. Finish or skip the tour after closing Gallery to start the simulator connections on first use.
+
+For each new preview or release, put the version from `pyproject.toml` at the top of the changelog as a level-two heading. Run `python scripts/stamp_build.py "Describe the changes in this build"` once before packaging. This records a random six-character ID using lowercase letters and digits in both `src/geoshottr/build_info.py` and the changelog. Keep the two changes together. Repackaging the same build and running the platform jobs reuse the ID. The build and release scripts check it against the changelog. The release notes also include the marked capture callout from the README.
+
+[CI](../.github/workflows/ci.yml) tests the native components and packages. The [release workflow](../.github/workflows/release.yml) can be run manually to rehearse without publishing. Only a matching pushed version tag enters the publishing job. It creates a draft, verifies the downloaded assets and release text against the local digests and publishes after verification. A failed verification leaves the draft unpublished.
+
+Signing is opt-in. On a configured build machine set `WIN_CERT_SHA1` for a Windows signing certificate with signtool on PATH, or `MAC_SIGN_IDENTITY` and `NOTARY_PROFILE` for Developer ID and a local notarytool profile. Hosted jobs without signing identities produce unsigned previews. No signing secrets are stored in this repository. Verify live simulator, platform and photo library behavior before labeling a build stable.

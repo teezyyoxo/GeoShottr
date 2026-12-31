@@ -2,6 +2,9 @@
 # Set default behavior to automatically normalize line endings.
 ###############################################################################
 * text=auto
+*.spb binary
+*.sh text eol=lf
+*.command text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geoshottr"
+version = "2.0.0-dev1"
+description = "Geotag flight simulator screenshots without changing the image."
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+ "PySide6-Essentials==6.12.1", "pillow==13.0.0", "piexif==1.1.3",
+ "watchdog==7.1.1", "platformdirs==4.16.0", "psutil==7.2.2"
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0", "ruff==0.17.8", "mypy==2.5.0"]
+build = ["pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.11"]
+
+[project.gui-scripts]
+geoshottr = "geoshottr.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 104
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+[tool.mypy]
+ignore_missing_imports = true
+check_untyped_defs = true

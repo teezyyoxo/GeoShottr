@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+body{background:#101c2b;color:#e8f0f9;font:16px/1.45 "Segoe UI",sans-serif;padding:5%;margin:0}
+header,footer{display:flex;justify-content:space-between;align-items:center}
+header{color:#83e0b5}#position{font-weight:600;margin:18px 0}
+button{font:inherit;font-weight:600;border:0;color:#ffbe78;background:transparent;padding:8px}
+#snap{color:#122236;background:#ffb468;width:100%;border-radius:6px;padding:12px;margin-bottom:12px}
+button:disabled{opacity:.48}input{accent-color:#ffb468}#last{border-top:1px solid #415267;margin-top:10px;padding-top:12px;color:#c4d3e0}
+</style>
+<header><span id="status">Connecting…</span><span id="format"></span></header>
+<div id="position"></div>
+<button id="snap" disabled>Take screenshot</button>
+<footer><label><input type="checkbox" id="delay" checked> 3 s delay</label><button id="pause" disabled>Pause</button></footer>
+<div id="last" role="status"></div>
+<script>
+const get = name => document.getElementById(name);
+const headers = {"X-GeoShottr":"__SESSION__"};
+let paused = false;
+async function refresh(){
+  try {
+    const r=await fetch("/state",{headers});
+    if(!r.ok){location.reload();return}
+    const s=await r.json();
+    parent.postMessage("geo:online","*");
+    paused=s.paused;
+    get("status").textContent=paused?"Paused":s.ready?"Monitoring":"Waiting for simulator";
+    get("format").textContent=s.format;
+    get("position").textContent=s.position;
+    get("last").textContent=s.last;
+    get("snap").disabled=!s.ready;
+    get("pause").disabled=false;
+    get("pause").textContent=paused?"Resume":"Pause";
+  } catch {
+    get("status").textContent="Start GeoShottr on the desktop";
+    get("snap").disabled=get("pause").disabled=true;
+  }
+}
+async function send(action,hide){
+  try {
+    const r=await fetch("/"+action,{method:"POST",headers:{...headers,"X-Sequence":String(Date.now())}});
+    if(!r.ok)throw Error();
+    if(hide)parent.postMessage("geo:hide","*");
+    await refresh();
+  } catch {get("last").textContent="Request failed. Check the desktop app."}
+}
+get("snap").onclick=()=>send(get("delay").checked?"delay":"now",true);
+get("pause").onclick=()=>send(paused?"resume":"pause",false);
+refresh();setInterval(refresh,750);
+</script>
+</html>

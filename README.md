@@ -1,105 +1,84 @@
-### THE PYTHON-SIMCONNECT VERSION IS THE ONLY FUNCTIONAL VERSION FOR RIGHT NOW :) --dev 3Mar2025
+![GeoShottr · cockpit at dusk over the Ohio Valley](images/hero.jpg)
 
-# Geoshottr
+[![Latest release](https://img.shields.io/github/v/release/teezyyoxo/GeoShottr?color=18586a&label=latest)](https://github.com/teezyyoxo/GeoShottr/releases/latest)
+[![Release downloads](https://img.shields.io/github/downloads/teezyyoxo/GeoShottr/total?color=c27324&label=downloads)](https://github.com/teezyyoxo/GeoShottr/releases)
+[![License](https://img.shields.io/badge/license-MIT-455567)](LICENSE)
 
-**Geoshottr** is a Python-based tool that automatically adds geolocation metadata (latitude, longitude, and altitude) to your Microsoft Flight Simulator screenshots. It detects screenshots saved by the game, retrieves aircraft location data, and embeds the information into the images, so you can view them on a map or use them in photo apps that support geotagging.
+GeoShottr saves a copy of your flight sim screenshot with the aircraft’s location and altitude. Find that coastline on a map later, right down to the turn you took over the harbor.
 
----
+**[Download the latest release](https://github.com/teezyyoxo/GeoShottr/releases/latest)** · [Setup and help](docs/GUIDE.md) · [What’s new](CHANGELOG.md)
 
-## Features
+This page describes the **[2.0.0-dev1 preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.0.0-dev1)**. The 1.x app uses a different workflow.
 
-- **Geolocation Tagging**: Adds latitude, longitude, and altitude metadata to screenshots.
-- **PNG to JPEG Conversion**: Automatically converts PNG screenshots to JPEG format while preserving metadata.
-- **Custom Folder Support**: Monitors one or more directories for new screenshots, with geotagging support.
-- **EXIF Metadata**: Embeds GPS data into EXIF metadata (suitable for mapping applications like Google Photos and Apple Photos).
-- **Clean Exit**: Handles interruptions gracefully without errors or incomplete file saves.
+## Your first flight
 
-# Planned upcoming features
-## Future Plans:
-- Automate taking screenshots directly from the script.
-- Create/add a UI (initially, will be a System Tray icon, but would ultimately like to integrate directly into the sim's in-flight toolbar to initiate the whole process of the script, but I am satisfied with how it works for now).
-- ~~Executable + tray icon~~ *in-development*
-- Automatic startup with sim – would love help with this!
-- Figure out a way to preserve image quality when converting down from the uncompressed PNG to JPEG (or a completely different approach to this whole issue).
-- Add user-configurable settings for screenshot folder and EXIF fields, either in the in-game UI, a "verify settings" dialog box that is produced at launch, or something from the System Tray. Possibly via tray icon?
-- Optimize, optimize, optimize.
-- Handle non-PNG files more gracefully.
-- Actual support for NVIDIA's "Super Resolution" screenshots.
-- NVIDIA Capture SDK integration for closer-to-native screenshot handling.
-- Full-resolution geotagged screenshots; currently, the script converts the full-res to JPEG. See "how it works" for more info.
----
+1. **Choose your simulators.** Click **Scan for simulators**. Check the editions you fly and any in-flight toolbars or plugins you’d like to use.
+2. **Pick your folders.** Select which screenshot folders to monitor and where to save tagged copies. **Finish** creates the destination if needed and opens the main window.
+3. **Take a shot.** Wait for *Ready*, then use your usual screenshot key or the in-flight panel. Follow the flight on the desktop map as you climb.
+4. **Open Gallery.** Search by place or filename, including older photos in your Geotagged folders. Double-click a photo to edit it.
 
-## Installation
+![GeoShottr showing a flight over New York Harbor with the capture location, altitude and export controls](images/desktop.png)
 
-### Prerequisites
+Prefer a photo library that reads GPS from JPEGs? Choose **PNG + JPG** to keep the lossless copy and save a JPEG alongside it. [See the earlier JPEG example](examples/example%201%20%28with%20GPS%20data%29.jpg) and [its map in Apple Photos](examples/iOS-Photos-app-example.PNG).
 
-- Python 3.x
-- `pip` (Python package manager)
+## After landing
 
-### Steps to Install
+![GeoShottr Gallery showing twelve flight simulator screenshots over New York, New Jersey and Connecticut](images/gallery.png)
 
-1. Clone the repository:
-   ```git clone https://github.com/teezyyoxo/geoshottr.git``` 
+Crop the frame, bring up cockpit shadows or try a film fade. Drag **Compare** across the photo to see the difference. Export a PNG, JPEG or WebP with your choice of size and location data. Edits save locally and your original stays untouched.
 
-2.  Navigate to the project folder:   
-    `cd geoshottr/python-simconnect-version` 
-    
-3.  Install required dependencies: 
-    `pip install -r requirements.txt` 
-    
-4.  (Optional) Set up an `.env` file to configure your screenshot directories:
-    - `SCREENSHOT_PATH_1="C:/path/to/screenshot/folder"`
-    - `SCREENSHOT_PATH_2="D:/another/folder"`
+Use **Back to GeoShottr** or press **Esc** in Gallery to return to the main window.
 
-## Usage
+## In the cockpit
 
-1.  Ensure Microsoft Flight Simulator is running and taking screenshots.
-    
-2.  Run the script:
-    `python main.py` 
-    
-3.  The script will:
-    -   Monitor specified screenshot directories for new images.
-    -   Extract GPS data from Microsoft Flight Simulator (lat, long, altitude).
-    -   Convert PNG screenshots to JPEG (if necessary) and save them in a subfolder `Geotagged`.
-    -   Add EXIF geolocation metadata to the images.
-4.  You should see the geotagged images in the designated folder, ready for mapping or use in photo apps.
-    
-----------
+| Simulator | Desktop | In-flight controls |
+| --- | --- | --- |
+| Microsoft Flight Simulator (2020) | Windows x64 | 2020 toolbar or **Ctrl + Shift + G** with the sim in front |
+| Microsoft Flight Simulator 2024 | Windows x64 | 2024 toolbar or **Ctrl + Shift + G** with the sim in front |
+| X-Plane 11 and 12 | Windows, Linux x64 and macOS | **Plugins → GeoShottr** or X-Plane’s screenshot key |
 
-## Configuration
+In-flight panels and X-Plane support are experimental. You can skip the panels and use a monitored folder.
 
-By default, the script monitors two directories:
+<!-- capture-notes -->
+> [!IMPORTANT]
+> **MSFS direct capture** saves the window at its output resolution. Rendering at 8K and displaying at 4K gives you a 4K screenshot. PNG export has been tested through 8K. Live 8K capture still needs flight testing.
+>
+> **HDR capture is experimental.** With Windows HDR enabled, choose **PNG** for a 16-bit HDR image. JPEGs and desktop previews use SDR. Use an HDR-aware viewer to check highlights. Live HDR capture still needs testing on an HDR display.
+<!-- /capture-notes -->
 
--   `S:/MSFS Recordings/Microsoft Flight Simulator`
--   `C:/Users/YourUsername/Videos/Captures`
+Place names are approximate. The exact simulated coordinates travel with the image, so keep that in mind when sharing.
 
-To customize these directories, create a `.env` file in the project root directory and set the paths using the variables `SCREENSHOT_PATH_1`, `SCREENSHOT_PATH_2`, etc.
+[Report a problem](https://github.com/teezyyoxo/GeoShottr/issues) · [Preview test results](docs/VALIDATION.md) · [Build from source](docs/BUILD.md) · [Credits and map data](THIRD_PARTY.md) · [License](LICENSE)
 
-Example `.env` file:
+## FAQ
 
-`SCREENSHOT_PATH_1="C:/Users/YourUsername/Documents/FS2020_Screenshots"
- SCREENSHOT_PATH_2="E:/FlightSimScreenshots"` 
+**How many files does one screenshot create?**
 
- To compile the .exe yourself, run the following command:
-`py -3 -m PyInstaller --onefile --noconsole --icon 'images\geoshottr.ico' --name GeoShottr main.py`
+| Capture method | PNG | PNG + JPG | JPEG |
+| --- | --- | --- | --- |
+| GeoShottr shortcut or MSFS toolbar | 1 tagged PNG | 2 tagged files | 1 tagged JPEG |
+| Game Bar or another monitored PNG source | Original + tagged PNG | Original + 2 tagged files | Original + tagged JPEG |
 
-----------
+**Can I keep using my usual screenshot key?**
 
-## How does it work?
+Yes. Add the folder it saves to under **Settings → Folders**. GeoShottr’s own MSFS shortcut only works during a live flight with the sim in front. Change it or clear it under **Settings → Capture**.
 
-~~Simple.~~
-The script runs in the background, monitoring the specified folders for new screenshots from the sim.
-It actively reads data lat/long/alt directly from SimConnect.
-When a screenshot is taken, the script "catches" it.
-The "captured" screenshot (PNG, which *does not* have EXIF support) is then converted to a JPEG (which *does* have EXIF support).
-Because the python-simconnect version (along with the current executable) utilizes the PIL ("Pillow") module for doing this, the output file is usually noticeably lower in quality as it has less color depth than the original. 
-If you know of a better way to do this, please submit an Issue or PR, because I would love to improve this for everyone. I love my full-res screenshots (#SimPhotographer), but I'm beginning to appreciate seeing a map with receipts of my past flights much more than knowing I can color-grade the original.
+**Will my photos show up on a map?**
 
-Let's work together? :D
+GeoShottr embeds the aircraft’s coordinates. If your photo app ignores PNG location data, try the JPEG from **PNG + JPG**.
 
-## Changelog
-All version history/changes can be found in Changelog.md.
+**Can I save my preferred setup?**
 
-## License
-This project is licensed under the MIT License - see the LICENSE file for details.
+In **Settings**, check **Save as my defaults** and click **Save**. Use **Load my defaults** to bring it back, or select **General → Start each session with my defaults**.
+
+**Can I undo edits after restarting?**
+
+Yes. Reopen the photo or an exported version in Gallery. **Original** previews the source. **Revert to original** resets the edit and you can undo that too. Keep the original file and your GeoShottr profile. [More about versions and backups](docs/GUIDE.md#gallery-and-editing).
+
+**Where can I change folders, appearance and updates?**
+
+Replay the tour or choose a font and theme in **Settings → General**. Change folders under **Folders**. Under **Updates**, check manually, get notified or let GeoShottr download a stable release and install it when you quit.
+
+**Where do I find my build ID?**
+
+Open **Settings → About** for the version, six-character build ID and GitHub link. Use **Copy details** when reporting a problem.

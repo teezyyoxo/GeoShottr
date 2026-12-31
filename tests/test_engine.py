@@ -115,8 +115,14 @@ def test_live_udp_and_folder_burst(tmp_path):
             assert "fresh" in engine.last_error
         finally:
             engine.shutdown()
-        assert peer.recvfrom(1024)[0] == subscription(0, 0)
         assert not any(t.is_alive() for t in engine.threads)
+        # While waiting for a stale position the provider can queue a 5 Hz
+        # resubscription. Check each complete batch through the final unsubscribe.
+        while True:
+            batch = [peer.recvfrom(1024) for _ in range(3)]
+            if batch == [(subscription(i, 0), addr) for i in range(3)]:
+                break
+            assert batch == [(subscription(i, 5), addr) for i in range(3)]
 
 
 def test_plugin_request(tmp_path):

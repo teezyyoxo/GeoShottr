@@ -4,7 +4,7 @@
 
 Close the simulator before installing or changing an add-on. Leave GeoShottr running on the same computer while flying.
 
-- **Windows** — Run Setup and leave **Set up GeoShottr and choose simulator add-ons** checked. With the ZIP, extract the entire folder and open GeoShottr.exe. Keep the adjoining `_internal` folder.
+- **Windows** — Extract the installer ZIP, run Setup and leave **Set up GeoShottr and choose simulator add-ons** checked. If using a portable archive, extract the entire folder and open GeoShottr.exe. Keep the adjoining `_internal` folder.
 - **macOS** — Choose the DMG for your Mac. Drag GeoShottr into Applications and open **Choose simulator add-ons** on the disk image, or use **Add-ons** in the app. The preview needs macOS flight testing. A build without Apple notarization may be blocked.
 - **Linux** — Give the AppImage execute permission and open it. Alternatively, extract the tar archive and run `sh install.sh` in the GeoShottr folder for a per-user install, desktop launcher and X-Plane picker. For portable use, launch `./GeoShottr` directly. A desktop without a tray keeps the window accessible.
 

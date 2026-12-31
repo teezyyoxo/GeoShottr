@@ -1,14 +1,14 @@
 ![GeoShottr · cockpit at dusk over the Ohio Valley](images/hero.jpg)
 
-[![Latest release](https://img.shields.io/github/v/release/teezyyoxo/GeoShottr?color=18586a&label=latest)](https://github.com/teezyyoxo/GeoShottr/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/teezyyoxo/GeoShottr?include_prereleases&color=18586a&label=latest)](https://github.com/teezyyoxo/GeoShottr/releases)
 [![Release downloads](https://img.shields.io/github/downloads/teezyyoxo/GeoShottr/total?color=c27324&label=downloads)](https://github.com/teezyyoxo/GeoShottr/releases)
 [![License](https://img.shields.io/badge/license-MIT-455567)](LICENSE)
 
 GeoShottr saves a copy of your flight sim screenshot with the aircraft’s location and altitude. Find that coastline on a map later, right down to the turn you took over the harbor.
 
-**[Download the latest release](https://github.com/teezyyoxo/GeoShottr/releases/latest)** · [Setup and help](docs/GUIDE.md) · [What’s new](CHANGELOG.md)
+**[Download the Windows preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.0.0-dev1)** · [Setup and help](docs/GUIDE.md) · [What’s new](CHANGELOG.md)
 
-This page describes the **[2.0.0-dev1 preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.0.0-dev1)**. The 1.x app uses a different workflow.
+The **2.0.0-dev1** preview is available for Windows x64. Extract the ZIP and run the installer. The 1.x app uses a different workflow.
 
 ## Your first flight
 

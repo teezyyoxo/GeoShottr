@@ -4,7 +4,7 @@
 
 ### Build `5kh828`
 
-- Package the first 2.0 development preview for Windows, Linux and macOS. The standalone flight test can import verified checks without replacing notes or flagged items.
+- Distribute the Windows x64 installer in a ZIP for the first 2.0 development preview. The standalone flight test can import verified checks without replacing notes or flagged items.
 - Fit the setup tour to its banner, simulator list and monitored folders. Explain how to reopen GeoShottr from the system tray, menu bar or desktop panel.
 
 ### Build `6txbsd`

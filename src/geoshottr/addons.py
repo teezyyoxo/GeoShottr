@@ -112,7 +112,7 @@ def discover(home=None):
     home = home or Path.home()
     local = home / "AppData/Local"
     found: list[Install] = []
-    steam_targets = {}
+    steam_targets: dict[str, Path] = {}
     if sys.platform == "win32":
         for kind, (pkg, profile) in MSFS_PROFILES.items():
             for edition, base in [

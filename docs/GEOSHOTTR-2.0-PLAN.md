@@ -1,5 +1,18 @@
 # GeoShottr 2.0 implementation plan
 
+## Roadmap
+
+### 2.0.0-dev2 · Gallery photo viewer
+
+- [x] Double-click a photo in Gallery to open a read-only, full-resolution viewer. Present GeoShottr HDR PNGs on compatible Windows HDR displays with an SDR fallback.
+- [x] Browse the current folder and search results with **Left** and **Right**.
+- [x] Offer **Fit** and **100%** zoom with panning. At 100%, one image pixel occupies one physical display pixel.
+- [x] Put an **Edit** button in the viewer and keep **Edit photo** in Gallery for direct access.
+- [x] Verify 4K pixel detail, selection on return and unchanged file and edit history after viewing.
+- [ ] Compare a live HDR capture on an HDR display and an SDR display, including moving the viewer between them.
+
+## Original 2.0 plan
+
 **Goal** — Take a screenshot during a flight and find a full-resolution, geotagged copy in `Geotagged`. The original stays untouched. A pilot who uses Game Bar, NVIDIA or X-Plane's own screenshot key can keep doing so.
 
 **First deliverable** — Ship the PNG exporter and correct the altitude units behind the current Windows workflow. Then connect the desktop window, shortcuts, X-Plane and optional in-flight controls to that same exporter. Setup detects each simulator and lets pilots select any combination of add-ons or install just the desktop app. Every milestone below is proposed, including the 2.0 version number.

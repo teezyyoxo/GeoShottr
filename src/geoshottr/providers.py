@@ -11,18 +11,51 @@ from .domain import Fix
 from .engine import Job
 from .simulators import matches, running_xp, xp_edition
 
-REFS = ("latitude", "longitude", "elevation")
+REFS = (
+    "sim/flightmodel/position/latitude",
+    "sim/flightmodel/position/longitude",
+    "sim/flightmodel/position/elevation",
+    "sim/flightmodel/failures/onground_any",
+    *(f"sim/aircraft/view/acf_tailnum[{i}]" for i in range(21)),
+    "sim/version/xplane_internal_version",
+)
+VERSION_REF = REFS.index("sim/version/xplane_internal_version")
+
+
+def xp_build_edition(build):
+    if 110000 <= build < 120000:
+        return "xp11"
+    if 120000 <= build < 130000:
+        return "xp12"
+    return ""
 
 
 def subscription(index, hz):
-    name = ("sim/flightmodel/position/" + REFS[index]).encode()
-    return b"RREF\0" + struct.pack("<ii400s", hz, index, name)
+    return b"RREF\0" + struct.pack("<ii400s", hz, index, REFS[index].encode())
 
 
 def parse_rref(data):
     if not data.startswith(b"RREF") or len(data) < 13 or (len(data) - 5) % 8:
         return {}
-    return {k: v for k, v in struct.iter_unpack("<if", data[5:]) if 0 <= k < 3}
+    return {k: v for k, v in struct.iter_unpack("<if", data[5:]) if 0 <= k < len(REFS)}
+
+
+def xp_aircraft(parts, now):
+    def value(k):
+        stamp, v = parts.get(k, (-10, -1))
+        return int(v) if now - stamp < 2 and 0 <= v < 128 and int(v) == v else -1
+
+    tail = ""
+    for k in range(4, 4 + 21):
+        v = value(k)
+        if v < 0:
+            tail = ""
+            break
+        if not v:
+            break
+        tail += chr(v)
+    ground = value(3)
+    return tail, bool(ground) if ground in (0, 1) else None
 
 
 def xplane(engine):
@@ -32,9 +65,9 @@ def xplane(engine):
         sock.settimeout(0.25)
 
         def subscribe(hz):
-            for i in range(3):
+            for i in range(len(REFS)):
                 try:
-                    sock.sendto(subscription(i, hz), address)
+                    sock.sendto(subscription(i, hz if i < 3 else min(hz, 2)), address)
                 except OSError:
                     pass
 
@@ -42,6 +75,7 @@ def xplane(engine):
         check = 0.0
         edition = ""
         connected = False
+        details: dict[int, tuple[float, float]] = {}
         batch: dict[int, tuple[float, float]] = {}
         try:
             while not engine.stop.is_set():
@@ -49,8 +83,12 @@ def xplane(engine):
                 if now >= check:
                     current = running_xp(engine.config)
                     if current != edition:
+                        engine.detected["xp"] = current if current != "xp" else ""
                         batch.clear()
+                        details.clear()
                         engine.positions.clear("xp")
+                        if edition:
+                            engine.flights.split("xp")
                         due = last = 0.0
                         connected = False
                     edition = current
@@ -62,7 +100,10 @@ def xplane(engine):
                     if connected:
                         log.info("provider=xp RREF disconnected")
                         connected = False
+                    if edition == "xp":
+                        engine.detected["xp"] = ""
                     batch.clear()
+                    details.clear()
                     subscribe(5)
                     due = now + 4
                 try:
@@ -75,28 +116,41 @@ def xplane(engine):
                 if sender != address:
                     continue
                 now = time.monotonic()
-                for k, v in parse_rref(data).items():
-                    batch[k] = (now, v)
+                packet = parse_rref(data)
+                if edition == "xp" and VERSION_REF in packet:
+                    reported = xp_build_edition(packet[VERSION_REF])
+                    if reported and reported != engine.detected["xp"]:
+                        if engine.detected["xp"]:
+                            batch.clear()
+                            details.clear()
+                            engine.positions.clear("xp")
+                        engine.detected["xp"] = reported
+                for k, v in packet.items():
+                    (batch if k < 3 else details)[k] = (now, v)
                 if len(batch) != 3 or any(now - t > 0.25 for t, v in batch.values()):
                     continue
                 try:
+                    tail, ground = xp_aircraft(details, now)
                     fix = Fix(
                         "xp",
                         batch[0][1],
                         batch[1][1],
                         batch[2][1],
-                        edition=edition if edition != "xp" else "",
+                        tail=tail,
+                        on_ground=ground,
+                        edition=engine.detected["xp"],
                     )
                 except ValueError:
                     batch.clear()
                     continue
                 if not connected:
-                    log.info("provider=xp RREF connected")
+                    log.info("provider=%s RREF connected", fix.edition or "xp")
                     connected = True
                 engine.positions.put(fix)
                 last = now
                 batch.clear()
         finally:
+            engine.detected["xp"] = ""
             subscribe(0)
 
 
@@ -134,12 +188,26 @@ def plugin(e, port=49736):
                 proto, seq, timestamp, cmd, lat, lon, alt, root = data.decode().split(" ", 7)
                 if abs(time.time() * 1000 - int(timestamp)) > 2000:
                     continue
-                if proto != "GS2" or cmd not in ("ping", "pause", "resume", "shot"):
+                if proto not in ("GS2", "GS3") or cmd not in ("ping", "pause", "resume", "shot"):
                     continue
+                tail = ""
+                ground = None
+                if proto == "GS3":
+                    flag, tail, root = root.split(" ", 2)
+                    tail = tail.replace("_", " ")
+                    ground = {"1": True, "0": False}.get(flag)
                 number = int(seq)
                 edition = xp_edition(e.config, root)
+                if edition == "xp":
+                    edition = e.detected["xp"] or "xp"
                 fix = Fix(
-                    "xp", float(lat), float(lon), float(alt), edition=edition if edition != "xp" else ""
+                    "xp",
+                    float(lat),
+                    float(lon),
+                    float(alt),
+                    tail=tail,
+                    on_ground=ground,
+                    edition=edition if edition != "xp" else "",
                 )
                 output = (Path(root) / "Output").resolve()
                 match = (
@@ -154,7 +222,7 @@ def plugin(e, port=49736):
                 continue
             if match:
                 if number > previous.get(sender, -1):
-                    e.positions.put(fix)
+                    fix = e.positions.put(fix)
                     previous[sender] = number
                     if cmd in ("pause", "resume"):
                         e.pause(cmd == "pause")

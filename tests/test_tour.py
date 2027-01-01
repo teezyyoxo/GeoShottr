@@ -148,7 +148,7 @@ def test_msfs_choice_and_monitors(desktop, tmp_path, monkeypatch):
     result = tour.cfg
     assert result.enabled == ["msfs2024"] and not result.folders and not result.plugins
     assert not result.allows("msfs2020") and result.allows("msfs2024")
-    assert sim_options(result) == {"auto": "MSFS 2024"}
+    assert sim_options(result) == {"auto": "Microsoft Flight Simulator 2024"}
     assert not result.permits_panel("msfs")
     assert not (store / "geoshottr-toolbar").exists()
     rerun = Tour(result)
@@ -177,6 +177,25 @@ def test_process_and_fix_edition(monkeypatch):
     assert positions.nearest("msfs2020") is None
     assert positions.nearest("msfs2024") == fix
     assert filename("sample", "{sim}", fix) == "msfs2024"
+
+
+@pytest.mark.parametrize(
+    ("process", "path", "expected"),
+    [
+        ("X-Plane.exe", "X-Plane 11/X-Plane.exe", "xp11"),
+        ("X-Plane-x86_64", "X-Plane 12/X-Plane-x86_64", "xp12"),
+        ("X-Plane", "X-Plane 12/X-Plane.app/Contents/MacOS/X-Plane", "xp12"),
+    ],
+)
+def test_xplane_detects_running_edition_without_saved_roots(
+    monkeypatch, tmp_path, process, path, expected
+):
+    cfg = config.Settings(enabled=["xp11", "xp12"])
+    processes = [SimpleNamespace(info={"name": process}, exe=lambda: str(tmp_path / path))]
+    monkeypatch.setattr(simulators.psutil, "process_iter", lambda *a, **kw: processes)
+    assert simulators.running_xp(cfg) == expected
+    cfg.enabled.remove(expected)
+    assert not simulators.running_xp(cfg)
 
 
 @pytest.mark.parametrize(

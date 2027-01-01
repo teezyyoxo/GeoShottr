@@ -7,7 +7,7 @@ import os
 import shutil
 import tempfile
 from array import array
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from functools import lru_cache
 from pathlib import Path
 
@@ -16,6 +16,8 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
 from . import config, hdr
 from .export import publish
+from .film import STOCKS, emulsion, finish_film
+from .retouch import Stroke, retouch
 
 
 @dataclass(frozen=True)
@@ -38,10 +40,14 @@ class Edit:
     sharpen: int = 0
     fade: int = 0
     vignette: int = 0
+    grain: int = 0
+    halation: int = 0
+    strokes: tuple[Stroke, ...] = ()
 
 
 LOOKS = {
     "Original": Edit(),
+    **{name: Edit(look=name) for name in STOCKS},
     "Golden hour": Edit(warmth=27, highlights=-24, shadows=14, vibrance=27, contrast=9),
     "Blue hour": Edit(warmth=-22, tint=11, blacks=-9, shadows=12, contrast=16, fade=9),
     "Faded negative": Edit(fade=56, warmth=16, tint=6, saturation=-21, contrast=12, highlights=-19),
@@ -82,18 +88,34 @@ class History:
             try:
                 data = json.loads(self.file.read_text("utf8"))
                 master = self.photo if data.get("master") else Path(data["source"])
+                if not master.exists() and not data.get("master"):
+                    # A completed flight can acquire its arrival code after an edit was saved.
+                    from .flights import recent
+
+                    for leg in recent():
+                        if str(master.parent) in leg.prior and leg.folder:
+                            moved = Path(leg.folder) / master.name
+                            if moved.is_file() and digest(moved) == data["sha256"]:
+                                master = moved
+                                break
                 if digest(master) != data["sha256"]:
                     self.unavailable = True
                     return
                 history = []
+                strokes = [Stroke.load(s) for s in data.get("brushes", [])]
                 for state in data["edits"]:
                     state["crop"] = tuple(state["crop"])
-                    edit = Edit(**state)
+                    indices = state.pop("strokes", [])
+                    if any(type(i) is not int or not 0 <= i < len(strokes) for i in indices):
+                        raise ValueError
+                    edit = Edit(**state, strokes=tuple(strokes[i] for i in indices))
                     left, top, right, bottom = edit.crop
                     if not (
                         0 <= left < right <= 1
                         and 0 <= top < bottom <= 1
                         and edit.look in LOOKS
+                        and 0 <= edit.grain <= 100
+                        and 0 <= edit.halation <= 100
                         and isinstance(edit.lut, str)
                         and all(
                             type(v) is int and -300 <= v <= 300
@@ -114,7 +136,7 @@ class History:
                 self.cursor = data["cursor"]
                 self.fingerprint = data["sha256"]
                 self.private = data.get("private", False)
-            except (OSError, TypeError, ValueError, KeyError):
+            except (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError):
                 self.unavailable = True
 
     @property
@@ -138,6 +160,14 @@ class History:
             self.fingerprint = digest(self.original)
         target = recipe_path(version) if version else self.file
         history = self.edits[: self.cursor + 1] if version else self.edits
+        # Keep long brush paths once, even when the next hundred steps reuse them.
+        ids: dict[Stroke, int] = {}
+        states = []
+        for edit in history:
+            state = {f.name: getattr(edit, f.name) for f in fields(Edit) if f.name != "strokes"}
+            if edit.strokes:
+                state["strokes"] = [ids.setdefault(s, len(ids)) for s in edit.strokes]
+            states.append(state)
         config.atomic(
             target,
             {
@@ -145,7 +175,8 @@ class History:
                 "master": not version and self.photo == self.original,
                 "sha256": self.fingerprint,
                 "private": private if version else self.private,
-                "edits": [asdict(e) for e in history],
+                "brushes": [asdict(s) for s in ids],
+                "edits": states,
                 "cursor": self.cursor,
             },
         )
@@ -297,18 +328,29 @@ def adjust(image, e):
     return image
 
 
-def render(image, edit):
-    original = crop_image(image, edit.crop)
+def render(image, edit, *, overlay=False):
+    visible = Image.new("L", image.size) if overlay and edit.strokes else None
+    original = crop_image(retouch(image, edit.strokes, visible=visible), edit.crop)
+    stock = STOCKS.get(edit.look) if not edit.lut else None
     result = original
     if edit.amount and (edit.lut or edit.look != "Original"):
         if edit.lut:
             domain, table = lut_for(Path(edit.lut))
             result = original.point(domain).filter(table)
+        elif stock:
+            result = emulsion(original, stock)
         else:
             result = adjust(original, LOOKS[edit.look])
         if edit.amount < 100:
             result = Image.blend(original, result, edit.amount / 100)
-    return adjust(result, edit)
+    grain = min(100, edit.grain + (round(stock.grain * edit.amount / 100) if stock else 0))
+    halo = min(100, edit.halation + (round(stock.halo * edit.amount / 100) if stock else 0))
+    finished = finish_film(adjust(result, edit), grain, halo)
+    if visible is not None:
+        # Preview only. Keep the mask distinct even on black-and-white film.
+        mask = crop_image(visible, edit.crop).point([round(i * 0.62) for i in range(256)])
+        finished.paste((255, 56, 90), (0, 0, *finished.size), mask)
+    return finished
 
 
 def read_rgb(path, bounds=None):

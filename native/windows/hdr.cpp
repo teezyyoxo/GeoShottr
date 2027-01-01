@@ -49,7 +49,18 @@ struct Decode {
     uint8_t channel(float x) const {
         return srgb[int(65535*std::clamp(x,0.f,1.f)+0.5f)];
     }
+    void rgb(const uint16_t* source, float& r, float& g, float& b) const {
+        float x=linear[source[0]], y=linear[source[1]], z=linear[source[2]];
+        r=1.660491f*x-0.587641f*y-0.072850f*z;
+        g=-0.124550f*x+1.132900f*y-0.008350f*z;
+        b=-0.018151f*x-0.100579f*y+1.118730f*z;
+    }
 };
+
+const Decode& decoder() {
+    static const Decode table;
+    return table;
+}
 }
 
 // One batch of tightly packed RGBA half-floats. Output is rows of 1+6*width
@@ -88,12 +99,10 @@ extern "C" __declspec(dllexport) int gs_hdr_rows(const uint16_t* source, uint8_t
 // channels together to preserve hue, with 203-nit diffuse white.
 extern "C" __declspec(dllexport) void gs_hdr_sdr(const uint16_t* source, uint8_t* dest,
                                                  size_t pixels) {
-    static const Decode decode;
+    const auto& decode=decoder();
     for(size_t i=0;i<pixels;i++,source+=4,dest+=4) {
-        float x=decode.linear[source[0]], y=decode.linear[source[1]], z=decode.linear[source[2]];
-        float r=1.660491f*x-0.587641f*y-0.072850f*z;
-        float g=-0.124550f*x+1.132900f*y-0.008350f*z;
-        float b=-0.018151f*x-0.100579f*y+1.118730f*z;
+        float r,g,b;
+        decode.rgb(source,r,g,b);
         float peak=std::max({r,g,b})/203.f;
         float scale=1/203.f;
         if(peak>0.6f)scale*=(1-0.16f/(peak-0.2f))/peak;
@@ -101,5 +110,20 @@ extern "C" __declspec(dllexport) void gs_hdr_sdr(const uint16_t* source, uint8_t
         dest[1]=decode.channel(g*scale);
         dest[2]=decode.channel(b*scale);
         dest[3]=255;
+    }
+}
+
+// Reuse the viewer's decoded PQ buffer for the linear scRGB display surface.
+// Negative wide-gamut components and highlights above SDR white are retained.
+extern "C" __declspec(dllexport) void gs_hdr_linear(uint16_t* data, size_t pixels) {
+    using DirectX::PackedVector::XMConvertFloatToHalf;
+    const auto& decode=decoder();
+    for(size_t i=0;i<pixels;i++,data+=4) {
+        float r,g,b;
+        decode.rgb(data,r,g,b);
+        data[0]=XMConvertFloatToHalf(r/80.f);
+        data[1]=XMConvertFloatToHalf(g/80.f);
+        data[2]=XMConvertFloatToHalf(b/80.f);
+        data[3]=XMConvertFloatToHalf(1.f);
     }
 }

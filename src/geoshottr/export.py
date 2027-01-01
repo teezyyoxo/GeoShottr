@@ -13,7 +13,7 @@ import piexif
 from PIL import Image
 
 from . import VERSION, hdr
-from .domain import Fix
+from .domain import Fix, identifier
 from .places import lookup
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -34,7 +34,42 @@ def dms(value):
     return ((degrees, 1), (minutes, 1), (seconds, 1_000_000))
 
 
-def make_exif(old, fix: Fix, replace=False, model="", place=""):
+AIRCRAFT_PREFIX = "GeoShottr | Tail number: "
+ASCII = b"ASCII\0\0\0"
+
+
+def tag_aircraft(tags, tail, flight):
+    label = AIRCRAFT_PREFIX + (identifier(tail) or "Unknown")
+    number = identifier(flight, 12)
+    if number:
+        label += " | Flight number: " + number
+    group = tags.setdefault("Exif", {})
+    previous = group.get(37510, b"")
+    if not previous or previous.startswith(ASCII + AIRCRAFT_PREFIX.encode()):
+        group[37510] = ASCII + label.encode("ascii")
+    else:
+        # Keep an existing photographer's UserComment intact.
+        old = bytes(tags["0th"].get(40094, b"")).decode("utf-16le").rstrip("\0")
+        prior = [v for v in old.split(";") if v and not v.startswith(AIRCRAFT_PREFIX)]
+        tags["0th"][40094] = (";".join([*prior, label]) + "\0").encode("utf-16le")
+
+
+def read_aircraft(exif):
+    comment = exif.get_ifd(34665).get(37510, b"")
+    labels = []
+    if isinstance(comment, bytes) and comment.startswith(ASCII):
+        labels.append(comment[len(ASCII) :].decode("ascii", "replace").rstrip("\0"))
+    keywords = exif.get(40094)
+    if isinstance(keywords, bytes):
+        labels.extend(keywords.decode("utf-16le", "replace").rstrip("\0").split(";"))
+    for value in labels:
+        if value.startswith(AIRCRAFT_PREFIX):
+            tail, _, flight = value[len(AIRCRAFT_PREFIX) :].partition(" | Flight number: ")
+            return identifier(tail), identifier(flight, 12)
+    return "", ""
+
+
+def checked_tags(old):
     tags = piexif.load(old) if old else {"0th": {}, "GPS": {}}
     if old:
         # Offset-dependent maker notes, previews and private tags must never be silently discarded.
@@ -49,6 +84,12 @@ def make_exif(old, fix: Fix, replace=False, model="", place=""):
         ):
             if set(values) - set(tags[name]) - ({34665, 34853} if name == "0th" else set()):
                 raise ExportError("Unsupported EXIF fields")
+    return tags
+
+
+def make_exif(old, fix: Fix, replace=False, model="", place=""):
+    tags = checked_tags(old)
+    tag_aircraft(tags, fix.tail, fix.flight)
     if tags["GPS"] and not replace:
         raise ExportError("Already tagged. Enable replacement on the copy to continue")
     tags["0th"].setdefault(305, f"GeoShottr {VERSION}".encode())
@@ -229,6 +270,49 @@ def publish(temp: Path, target: Path):
         except FileExistsError:
             continue
     raise ExportError("Too many files with the same name")
+
+
+def flight_copy(source, folder, tail, flight):
+    """Retag a separate flight copy, retaining the original GPS time and compressed pixels."""
+    with (
+        source.open("rb") as f,
+        tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False) as out,
+    ):
+        temp = Path(out.name)
+        try:
+            png = f.read(8) == SIGNATURE
+            f.seek(0)
+            if png:
+                old = inspect_png(f)
+            else:
+                entries = [
+                    data
+                    for marker, data in jpeg_segments(f)
+                    if marker == b"\xe1" and data.startswith(EXIF)
+                ]
+                if len(entries) > 1:
+                    raise ExportError("Multiple JPEG EXIF segments")
+                old = entries[0] if entries else None
+                f.seek(-2, 2)
+                if f.read() != b"\xff\xd9":
+                    raise Incomplete("Missing JPEG end")
+            tags = checked_tags(old)
+            tag_aircraft(tags, tail, flight)
+            exif = piexif.dump(tags)
+            f.seek(0)
+            if png:
+                inspect_png(f, False, out, exif[len(EXIF) :])
+            else:
+                copy_jpeg(f, out, exif)
+            out.close()
+            with Image.open(temp) as copy:
+                if read_aircraft(copy.getexif()) != (identifier(tail), identifier(flight, 12)):
+                    raise ExportError("Aircraft verification failed")
+            shutil.copystat(source, temp)
+            return publish(temp, folder / source.name)
+        finally:
+            out.close()
+            temp.unlink(missing_ok=True)
 
 
 def export(

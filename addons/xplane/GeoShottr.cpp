@@ -33,7 +33,7 @@ Sock client=INVALID_SOCKET;
 XPLMWindowID window{};
 XPLMMenuID menu{};
 int parentItem=-1;
-XPLMDataRef lat,lon,alt;
+XPLMDataRef lat,lon,alt,tail,ground;
 XPLMCommandRef screenshot,commands[3];
 char root[4096]{};
 int state=0,feet=1,waitSeconds=3;
@@ -49,8 +49,13 @@ void sendStatus(const char* cmd){
     msg.imbue(std::locale::classic());
     msg.precision(14);
     const auto sent=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    msg<<"GS2 "<<++sequence<<" "<<sent<<" "<<cmd<<" "<<XPLMGetDatad(lat)<<" "<<XPLMGetDatad(lon)
-       <<" "<<XPLMGetDatad(alt)<<" "<<root;
+    char registration[41]{};
+    if(tail) XPLMGetDatab(tail,registration,0,40);
+    // Keep the installation path as the last field, including spaces.
+    for(char &ch:registration) if(ch==' ') ch='_';
+    msg<<"GS3 "<<++sequence<<" "<<sent<<" "<<cmd<<" "<<XPLMGetDatad(lat)<<" "<<XPLMGetDatad(lon)
+       <<" "<<XPLMGetDatad(alt)<<" "<<(ground?XPLMGetDatai(ground):-1)
+       <<" "<<(registration[0]?registration:"-")<<" "<<root;
     const auto bytes=msg.str();
     send(client,bytes.data(),int(bytes.size()),0);
     lastSent=now();
@@ -137,6 +142,8 @@ PLUGIN_API int XPluginStart(char* name,char* signature,char* description){
     lat=XPLMFindDataRef("sim/flightmodel/position/latitude");
     lon=XPLMFindDataRef("sim/flightmodel/position/longitude");
     alt=XPLMFindDataRef("sim/flightmodel/position/elevation");
+    tail=XPLMFindDataRef("sim/aircraft/view/acf_tailnum");
+    ground=XPLMFindDataRef("sim/flightmodel/failures/onground_any");
     screenshot=XPLMFindCommand("sim/operation/screenshot");
     int sim,sdk;XPLMHostApplicationID host;
     XPLMGetVersions(&sim,&sdk,&host);modern=sdk>=301;

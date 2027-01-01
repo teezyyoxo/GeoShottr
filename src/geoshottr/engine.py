@@ -17,6 +17,7 @@ from .config import Settings
 from .diagnostics import log
 from .domain import Fix, Positions
 from .export import ExportError, Incomplete, export
+from .flights import FlightBook
 
 
 @dataclass
@@ -61,7 +62,10 @@ class Engine:
     def __init__(self, settings: Settings, emit):
         self.config = settings
         self.emit = emit
-        self.positions = Positions()
+        self.flights = FlightBook(settings, emit)
+        self.positions = Positions(self.flights.observe)
+        # Providers can identify a running simulator before it sends a position.
+        self.detected = {"msfs": "", "xp": ""}
         self.stop = Event()
         self.watching = Event()
         self.paused = False
@@ -90,12 +94,18 @@ class Engine:
         for i in range(2):
             self.spawn(f"export-{i}", self.worker)
         self.spawn("folders", self.watch)
+        self.spawn("flights", self.sync_flights)
         providers(self)
+
+    def sync_flights(self):
+        while not self.stop.wait(2):
+            self.flights.flush()
 
     def shutdown(self):
         self.stop.set()
         for t in self.threads:
             t.join()
+        self.flights.flush()
 
     def pause(self, value):
         self.paused = value
@@ -266,6 +276,14 @@ class Engine:
                 self.queue.task_done()
 
     def process(self, job):
+        root = Path(job.dest or self.config.dest or job.path.parent / "Geotagged")
+        dest = self.flights.begin(job.fix, root)
+        try:
+            self.write_capture(job, dest)
+        finally:
+            self.flights.finish()
+
+    def write_capture(self, job, dest):
         start = time.monotonic()
 
         if job.queued:
@@ -275,6 +293,7 @@ class Engine:
         def saved(path, size):
             if path.suffix == ".png" and (job.mode or self.config.mode) == "both":
                 job.mode = "jpeg"
+            self.flights.record(job.fix, path)
             self.emit("saved", (path, job.fix, size))
             log.info(
                 "job=%d format=%s size=%dx%d elapsed_ms=%.0f",
@@ -294,7 +313,7 @@ class Engine:
                 export(
                     job.path,
                     job.fix,
-                    job.dest or self.config.dest,
+                    dest,
                     mode=job.mode or self.config.mode,
                     template=self.config.template,
                     model=self.config.model,

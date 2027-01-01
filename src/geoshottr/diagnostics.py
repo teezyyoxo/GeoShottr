@@ -88,6 +88,11 @@ def self_test(config=None):
     if lookup(33.749, -84.388) != "Atlanta, GA" or lookup(40, -40) != "North Atlantic Ocean":
         raise RuntimeError("Missing or invalid offline place index")
     report.append("Offline place names passed")
+    from .flights import airport
+
+    if airport(33.6367, -84.4281, 313, True) != "KATL":
+        raise RuntimeError("Missing or invalid airport index")
+    report.append("Offline airfields passed")
     if sys.platform == "win32":
         import ctypes
 

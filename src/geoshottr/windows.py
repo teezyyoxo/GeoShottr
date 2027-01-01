@@ -19,11 +19,31 @@ from .engine import Job
 from .simulators import SHORT, running_msfs
 
 
+class AircraftInfo(c.Structure):
+    _fields_ = [("tail", c.c_char * 32), ("flight", c.c_char * 32), ("ground", c.c_int32)]
+
+
+def aircraft_fix(api, values, edition):
+    info = AircraftInfo()
+    valid = api.gs_aircraft(c.byref(info))
+    return Fix(
+        "msfs",
+        values[0],
+        values[1],
+        values[2] * 0.3048,
+        edition=edition,
+        tail=info.tail.decode("ascii", "replace"),
+        flight=info.flight.decode("ascii", "replace"),
+        on_ground=bool(info.ground) if valid else None,
+    )
+
+
 @cache
 def bridge():
     api = c.CDLL(str(ROOT / "build/native/bridge.dll"))
     api.gs_close.restype = None
     api.gs_open.argtypes = [c.c_char_p]
+    api.gs_aircraft.argtypes = [c.POINTER(AircraftInfo)]
     api.gs_poll.argtypes = [c.c_int, c.c_int, c.POINTER(c.c_double)]
     api.gs_capture.argtypes = [
         c.POINTER(c.c_void_p),
@@ -36,7 +56,14 @@ def bridge():
     api.gs_hdr_rows.argtypes = [c.c_void_p, c.c_void_p, c.c_int, c.c_int]
     api.gs_hdr_sdr.argtypes = [c.c_void_p, c.c_void_p, c.c_size_t]
     api.gs_hdr_sdr.restype = None
-    api.gs_free.restype = None
+    api.gs_hdr_linear.argtypes = [c.c_void_p, c.c_size_t]
+    api.gs_hdr_linear.restype = None
+    api.gs_hdr_display.argtypes = [c.c_void_p]
+    api.gs_view_open.argtypes = [c.c_void_p]
+    api.gs_view_open.restype = c.c_void_p
+    api.gs_view_present.argtypes = [c.c_void_p, c.c_void_p, c.c_int, c.c_int, c.c_int, c.c_int]
+    api.gs_view_close.argtypes = [c.c_void_p]
+    api.gs_view_close.restype = None
     return api
 
 
@@ -155,7 +182,8 @@ class Windows:
         values = (c.c_double * 3)()
         while not self.e.stop.is_set():
             edition = running_msfs()
-            if not cfg.allows(edition):
+            self.e.detected["msfs"] = edition if cfg.allows(edition) else ""
+            if not self.e.detected["msfs"]:
                 self.e.stop.wait(2)
                 continue
             code = self.api.gs_open(binding)
@@ -189,18 +217,20 @@ class Windows:
                         due = now + 0.18
                     if result & 4:
                         self.e.positions.clear("msfs")
+                        self.e.flights.split("msfs")
                     if result & 1:
                         try:
-                            self.e.positions.put(
-                                Fix("msfs", values[0], values[1], values[2] * 0.3048, edition=edition)
-                            )
+                            self.e.positions.put(aircraft_fix(self.api, values, edition))
                         except ValueError:
                             self.e.positions.clear("msfs")
                     if result & 2:
                         self.request()
             finally:
                 self.api.gs_close()
+                if not self.e.stop.is_set():
+                    self.e.flights.split("msfs")
                 self.edition = ""
+                self.e.detected["msfs"] = ""
                 self.e.positions.clear("msfs")
                 log.info("provider=msfs disconnected")
             self.e.stop.wait(2)

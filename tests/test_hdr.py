@@ -27,6 +27,30 @@ def gray(value):
 
 
 @native
+def test_hdr_viewer_preserves_highlights_and_has_sdr_fallback(tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage
+
+    from geoshottr.viewer import read_photo
+
+    path = tmp_path / "highlights.png"
+    values = [0, 1, 2.5, 12.5, 125]
+    row = b"".join(gray(x) * 2 for x in values)
+    raw = c.create_string_buffer(row * 4)
+    hdr.write_png(path, bridge(), c.addressof(raw), 10, 4)
+    photo = read_photo(path)
+    assert photo.linear.format() == QImage.Format.Format_RGBA16FPx4
+    assert photo.image == hdr.tone_map(path)
+    reduced = photo.linear.scaled(
+        5, 2, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
+    for frame, step in [(photo.linear, 2), (reduced, 1)]:
+        assert [frame.pixelColor(i * step, 0).redF() for i in range(5)] == pytest.approx(
+            values, rel=0.001
+        )
+
+
+@native
 def test_hdr_color_and_precision(tmp_path):
     from PySide6.QtGui import QImageReader
 

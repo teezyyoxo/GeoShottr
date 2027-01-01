@@ -80,8 +80,10 @@ Choose your screenshot folders in the tour. Browse older Geotagged photos and ed
 
 - **Windows** supports MSFS 2020 and 2024 and experimental X-Plane 11 and 12. Extract the complete ZIP or run Setup.
 - **macOS and Linux** target X-Plane only. X-Plane and both in-flight integrations need live flight testing.
+- Choose manual or automatic flight folders in setup. SimBrief is optional. Tagged images can include the aircraft registration and flight number.
 - Choose **Scan for simulators** in setup and enable each edition and optional add-on separately.
 - The MSFS shortcut and toolbar save one tagged file by default. **PNG + JPG** saves two tagged files. Originals in monitored folders stay untouched.
+- Try the filmstrip, six film looks and offline Heal, Clone and Erase brushes. Open Retouch to remove the MSFS toolbar handle.
 - Gallery edits export in SDR. Keep the original for HDR and for restoring earlier edits. Stable updates are optional in Settings.
 - Publisher signing and macOS notarization are not assumed.
 

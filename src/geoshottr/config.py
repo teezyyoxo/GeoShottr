@@ -122,6 +122,9 @@ class Settings:
     use_defaults: bool = False
     font: str = "Zalando Sans"
     updates: str = "manual"
+    grouping: str = "manual"
+    pilot_id: str = ""
+    fallback_tail: str = ""
     tour_done: bool = False
     library: list[str] = field(default_factory=list)
     enabled: list[str] = field(default_factory=supported)
@@ -160,6 +163,14 @@ class Settings:
             raise ValueError("Invalid simulator selection")
         if self.theme not in ("Light", "Dark", "System", "Graphite", "Nordic", "Dusk", "Sand"):
             raise ValueError("Unknown appearance")
+        if self.grouping not in ("manual", "auto", "off"):
+            raise ValueError("Choose a flight grouping mode.")
+        if self.pilot_id and not re.fullmatch(r"[0-9]{1,12}", self.pilot_id):
+            raise ValueError("Enter your numeric SimBrief Pilot ID or leave it blank.")
+        if self.fallback_tail and not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9 -]{0,19}", self.fallback_tail
+        ):
+            raise ValueError("Use up to 20 letters, numbers, spaces or hyphens for your tail number.")
         if self.updates not in ("manual", "notify", "auto"):
             raise ValueError("Invalid update policy")
         if (
@@ -208,6 +219,7 @@ class Settings:
             "startup",
             "use_defaults",
             "updates",
+            "pilot_id",
             "tour_done",
             "library",
             "enabled",
@@ -225,6 +237,7 @@ class Settings:
             startup=self.startup,
             use_defaults=self.use_defaults,
             updates=self.updates,
+            pilot_id=self.pilot_id,
             tour_done=self.tour_done,
             library=self.library,
             enabled=self.enabled,

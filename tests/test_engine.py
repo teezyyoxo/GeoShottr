@@ -17,7 +17,14 @@ from geoshottr.config import Settings, chord
 from geoshottr.domain import Fix, Positions
 from geoshottr.engine import Engine, Job
 from geoshottr.panel import server
-from geoshottr.providers import parse_rref, plugin, subscription
+from geoshottr.providers import (
+    REFS,
+    VERSION_REF,
+    parse_rref,
+    plugin,
+    subscription,
+    xp_build_edition,
+)
 from geoshottr.windows import Windows
 
 
@@ -58,9 +65,15 @@ def test_rref():
     assert parse_rref(packet) == {0: -10.25, 2: 3048}
     assert not parse_rref(packet[:-1])
     assert not parse_rref(b"DATA," + packet[5:])
+    assert b"sim/version/xplane_internal_version\0" in subscription(VERSION_REF, 2)
+    assert xp_build_edition(115500) == "xp11"
+    assert xp_build_edition(120907) == "xp12"
+    for unknown in (0, 105105, 130000, float("nan")):
+        assert not xp_build_edition(unknown)
 
 
-def test_live_udp_and_folder_burst(tmp_path):
+def test_live_udp_and_folder_burst(tmp_path, monkeypatch):
+    monkeypatch.setattr("geoshottr.providers.running_xp", lambda cfg: "xp")
     data = png()
     (tmp_path / "old.png").write_bytes(data)
     events = []
@@ -75,13 +88,15 @@ def test_live_udp_and_folder_burst(tmp_path):
         engine.start()
         try:
             assert engine.watching.wait(3)
-            for i in range(3):
+            for i in range(len(REFS)):
                 request, addr = peer.recvfrom(1024)
-                assert request == subscription(i, 5)
+                assert request == subscription(i, 5 if i < 3 else 2)
 
             def send(index, value):
                 peer.sendto(b"RREF," + struct.pack("<if", index, value), addr)
 
+            send(VERSION_REF, 115500)
+            until(lambda: engine.detected["xp"] == "xp11")
             send(1, 120.5)
             time.sleep(0.4)
             send(2, 302)
@@ -90,6 +105,11 @@ def test_live_udp_and_folder_burst(tmp_path):
             assert not engine.positions.nearest("xp")
             send(1, 120.5)
             until(lambda: engine.positions.nearest("xp"))
+            assert engine.positions.nearest("xp11")
+            send(VERSION_REF, 120907)
+            peer.sendto(b"RREF," + struct.pack("<ififif", 2, 302, 0, -20, 1, 120.5), addr)
+            until(lambda: engine.positions.nearest("xp12"))
+            assert not engine.positions.nearest("xp11")
             (tmp_path / "other.txt").write_bytes(data)
             engine.pause(True)
             path = tmp_path / "paused.png"
@@ -108,8 +128,10 @@ def test_live_udp_and_folder_burst(tmp_path):
             until(lambda: len([k for k, v in events if k == "saved"]) == 20, 10)
             assert len(list((tmp_path / "Geotagged").iterdir())) == 20
             assert all(v[1].metres == 302 and v[1].lat == -20 for k, v in events if k == "saved")
+            assert all(v[1].edition == "xp12" for k, v in events if k == "saved")
             assert not any(k == "error" for k, v in events)
             until(lambda: engine.positions.nearest("xp") is None)
+            until(lambda: not engine.detected["xp"])
             (tmp_path / "disconnected.png").write_bytes(data)
             until(lambda: engine.last_error)
             assert "fresh" in engine.last_error
@@ -119,10 +141,10 @@ def test_live_udp_and_folder_burst(tmp_path):
         # While waiting for a stale position the provider can queue a 5 Hz
         # resubscription. Check each complete batch through the final unsubscribe.
         while True:
-            batch = [peer.recvfrom(1024) for _ in range(3)]
-            if batch == [(subscription(i, 0), addr) for i in range(3)]:
+            batch = [peer.recvfrom(1024) for _ in range(len(REFS))]
+            if batch == [(subscription(i, 0), addr) for i in range(len(REFS))]:
                 break
-            assert batch == [(subscription(i, 5), addr) for i in range(3)]
+            assert batch == [(subscription(i, 5 if i < 3 else 2), addr) for i in range(len(REFS))]
 
 
 def test_plugin_request(tmp_path):
@@ -136,19 +158,21 @@ def test_plugin_request(tmp_path):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(2)
 
-            def call(n, action):
-                packet = f"GS2 {n} {int(time.time() * 1000)} {action} -12 34 56 {tmp_path}"
+            def call(n, action, details=""):
+                proto = "GS3" if details else "GS2"
+                packet = f"{proto} {n} {int(time.time() * 1000)} {action} -12 34 56 {details}{tmp_path}"
                 s.sendto(packet.encode(), ("127.0.0.1", e.plugin_port))
                 return s.recvfrom(1024)[0].split()[2]
 
             assert call(1, "pause") == b"2"
             assert call(1, "resume") == b"2"
             assert call(2, "resume") == b"1"
-            assert call(3, "shot") == b"1"
+            assert call(3, "shot", "1 N45GS ") == b"1"
             p = out / "Simulator.png"
             p.write_bytes(png())
             e.detect(p, folder)
-            assert e.queue.get(timeout=2).fix.lat == -12
+            fix = e.queue.get(timeout=2).fix
+            assert fix.lat == -12 and fix.tail == "N45GS" and fix.on_ground
             call(3, "shot")
             assert not e.pending
             call(4, "shot")
@@ -218,6 +242,30 @@ def http_client(*addr):
         yield c
     finally:
         c.close()
+
+
+@pytest.mark.parametrize("edition", ["msfs2020", "msfs2024"])
+def test_msfs_detected_before_position_and_cleared_after_disconnect(monkeypatch, edition):
+    engine = Engine(Settings(enabled=["msfs2020", "msfs2024"]), lambda *_: None)
+    monkeypatch.setattr("geoshottr.windows.running_msfs", lambda: edition)
+
+    def connect(binding):
+        assert engine.detected["msfs"] == edition
+        assert not engine.positions.nearest("msfs")
+        return 1
+
+    def poll(*args):
+        if not engine.positions.nearest("msfs"):
+            return 1
+        assert engine.positions.nearest(edition).edition == edition
+        engine.stop.set()
+        return -1
+
+    api = SimpleNamespace(gs_open=connect, gs_poll=poll, gs_aircraft=lambda _: 0, gs_close=lambda: None)
+    monkeypatch.setattr("geoshottr.windows.bridge", lambda: api)
+    Windows(engine).run()
+    assert not engine.detected["msfs"]
+    assert not engine.positions.nearest("msfs")
 
 
 def test_direct_gates():

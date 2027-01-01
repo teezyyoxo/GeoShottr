@@ -3,6 +3,7 @@
 import math
 import os
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -13,18 +14,25 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QPushButton,
+    QStackedLayout,
     QVBoxLayout,
+    QWidget,
 )
 
 from .controls import glyph, text_style
 from .develop import Edit, History, read_rgb, recipe_path, render
 from .dialogs import button
+from .domain import aircraft, altitude, coordinates
+from .export import read_aircraft
+from .filmstrip import THUMBNAIL_SIZE, ContactSheet
 from .places import lookup
 
 
@@ -55,24 +63,71 @@ def scan(roots):
     return sorted(found.items(), key=lambda item: item[1], reverse=True)
 
 
+@dataclass(frozen=True)
+class Location:
+    place: str = ""
+    position: tuple[float, float] | None = None
+    metres: float | None = None
+
+    tail: str = ""
+    flight: str = ""
+
+    @property
+    def identity(self):
+        return aircraft(self.tail, self.flight) if self.tail or self.flight else ""
+
+    def display(self, feet: bool, *, compact=False):
+        if self.position is None:
+            return ""
+        coords = coordinates(*self.position, compact=compact)
+        if self.metres is None:
+            return coords
+        gap = " · " if compact else "   ·   "
+        return coords + gap + altitude(self.metres, feet)
+
+
+def _altitude(exif, gps):
+    try:
+        value = float(gps[6])
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    # GeoShottr 1.x wrote raw SimConnect feet with these camera tags and
+    # exactly five GPS fields. Never infer units from altitude alone.
+    if (
+        set(gps) == {1, 2, 3, 4, 6}
+        and exif.get(271) == "Microsoft Flight Simulator"
+        and exif.get(272) == "iPhone 19 Pro Max"
+    ):
+        return value * 0.3048
+    ref = gps.get(5, 0)
+    if ref in (1, b"\x01"):
+        return -value
+    return value if ref in (0, b"\x00") else None
+
+
 def description(path):
     with Image.open(path) as im:
-        size = im.size
-        gps = im.getexif().get_ifd(34853)
+        size = f"{im.width} × {im.height}"
+        exif = im.getexif()
+        gps = exif.get_ifd(34853)
+        tail, flight = read_aircraft(exif)
     try:
 
-        def degrees(tag):
+        def degrees(tag, refs):
             v, m, s = map(float, gps[tag])
-            return (v + m / 60 + s / 3600) * (-1 if gps[tag - 1] in ("S", "W") else 1)
+            ref = gps[tag - 1]
+            if ref not in refs or v < 0 or not (0 <= m < 60 and 0 <= s <= 60):
+                raise ValueError
+            return (v + m / 60 + s / 3600) * (-1 if ref == refs[1] else 1)
 
-        lat, lon = degrees(2), degrees(4)
-        if not (math.isfinite(lat) and math.isfinite(lon) and abs(lat) <= 90 and abs(lon) <= 180):
+        lat, lon = degrees(2, ("N", "S")), degrees(4, ("E", "W"))
+        if not (abs(lat) <= 90 and abs(lon) <= 180):
             raise ValueError
-        place = lookup(lat, lon) or f"{lat:.3f}°, {lon:.3f}°"
-        coords = f"{lat:.5f}°, {lon:.5f}°"
-    except (ValueError, KeyError, TypeError, ZeroDivisionError):
-        place, coords = path.stem, "No GPS"
-    return place, f"{size[0]} × {size[1]}   ·   {coords}"
+    except (ValueError, KeyError, TypeError, ZeroDivisionError, OverflowError):
+        return size, Location(tail=tail, flight=flight)
+    return size, Location(lookup(lat, lon), (lat, lon), _altitude(exif, gps), tail, flight)
 
 
 def load_tile(path):
@@ -102,7 +157,7 @@ class Gallery(QDialog):
         self.setWindowTitle("Gallery · GeoShottr")
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
         self.setWindowFlag(Qt.WindowType.WindowCloseButtonHint)
-        self.resize(1150, 760)
+        self.resize(1150, 794)
         self.setMinimumSize(730, 480)
         self.pool = ThreadPoolExecutor(2, thread_name_prefix="gallery")
         self.epoch = 0
@@ -111,30 +166,38 @@ class Gallery(QDialog):
         self.waiting: list[Path] = []
         self.active = 0
         self.extra: list[Path] = []
-        layout = QVBoxLayout(self)
+        self.content = layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 16, 20, 14)
         layout.setSpacing(12)
-        header = QHBoxLayout()
+        self.header = QGridLayout()
+        self.header.setColumnStretch(1, 1)
+        self.header.setHorizontalSpacing(12)
+        layout.addLayout(self.header)
+        self.title_bar = title = QHBoxLayout()
         self.back = button("Back to GeoShottr", self.reject)
         self.back.setIcon(QIcon(glyph("back")))
-        self.back.setAutoDefault(False)
         self.back.setToolTip("Return to the main window (Esc)")
-        header.addWidget(self.back)
-        header.addSpacing(8)
+        title.addWidget(self.back)
+        title.addSpacing(8)
         heading = QLabel("Gallery")
         text_style(heading, "title")
-        header.addWidget(heading)
+        title.addWidget(heading)
         self.count = QLabel()
         text_style(self.count, "count")
-        header.addWidget(self.count)
-        header.addStretch()
+        title.addWidget(self.count)
+        self.header.addLayout(title, 0, 0)
+        self.filters = QWidget()
+        filters = QHBoxLayout(self.filters)
+        filters.setContentsMargins(0, 0, 0, 0)
+        self.header.addWidget(self.filters, 0, 1)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search place or filename")
+        self.search.setPlaceholderText("Search photos")
+        self.search.setToolTip("Search by place, folder, filename, tail or flight number")
         self.search.setClearButtonEnabled(True)
         self.search.setMinimumWidth(174)
         self.search.setFocus()
         self.search.textChanged.connect(self.filter)
-        header.addWidget(self.search)
+        filters.addWidget(self.search, 1)
         self.folder = QComboBox()
         self.folder.setMaximumWidth(190)
         self.folder.setMinimumWidth(124)
@@ -143,38 +206,59 @@ class Gallery(QDialog):
             if path.is_dir() or str(path) == cfg.dest:
                 self.add_root(path)
         self.folder.currentIndexChanged.connect(self.reload)
-        header.addWidget(self.folder)
-        header.addWidget(button("Browse…", self.browse))
-        header.addWidget(button("Refresh", self.reload))
-        layout.addLayout(header)
-        self.grid = QListWidget()
+        filters.addWidget(self.folder)
+        filters.addWidget(button("Browse…", self.browse))
+        filters.addWidget(button("Refresh", self.reload))
+        self.reveal = button("Open folder", self.reveal_image)
+        self.develop = button("Edit photo", self.open_editor, True)
+        self.actions_bar = actions = QHBoxLayout()
+        self.group = button("Group Flight", self.group_flight)
+        actions.addWidget(self.group)
+        actions.addWidget(self.reveal)
+        actions.addWidget(self.develop)
+        self.header.addLayout(actions, 0, 2)
+        self.body = QStackedLayout()
+        layout.addLayout(self.body, 1)
+        self.grid = ContactSheet()
         self.grid.setObjectName("gallery")
         self.grid.setViewMode(QListWidget.ViewMode.IconMode)
         self.grid.setMovement(QListWidget.Movement.Static)
         self.grid.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.grid.setUniformItemSizes(True)
-        self.grid.setIconSize(QSize(246, 139))
-        self.grid.setGridSize(QSize(266, 199))
+        self.grid.setIconSize(QSize(480, 270))
         self.grid.setWordWrap(False)
         self.grid.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.grid.itemActivated.connect(self.open_editor)
+        self.grid.itemActivated.connect(self.open_viewer)
         self.grid.currentItemChanged.connect(self.selection)
-        layout.addWidget(self.grid, 1)
-        footer = QHBoxLayout()
-        self.info = QLabel()
-        self.info.setTextFormat(Qt.TextFormat.PlainText)
-        text_style(self.info, "muted")
-        self.info.setWordWrap(True)
-        footer.addWidget(self.info, 1)
-        self.reveal = button("Open folder", self.reveal_image)
-        self.develop = button("Edit photo", self.open_editor, True)
-        self.develop.setDefault(False)
-        footer.addWidget(self.reveal)
-        footer.addWidget(self.develop)
-        layout.addLayout(footer)
+        self.body.addWidget(self.grid)
+        self.empty = QLabel()
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text_style(self.empty, "muted")
+        self.body.addWidget(self.empty)
+        # Return belongs to the grid. QDialog would otherwise activate Browse
+        # as the implicit default when the viewer returns to the selection.
+        for control in self.findChildren(QPushButton):
+            control.setAutoDefault(False)
         self.result_ready.connect(self.loaded)
         self.finished.connect(self.shutdown)
         self.reload()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.arrange_header()
+
+    def arrange_header(self):
+        # Keep the actions on the top row. Only the filters move on narrow windows.
+        header = self.header
+        sides = self.title_bar.minimumSize().width() + self.actions_bar.minimumSize().width()
+        needed = sides + self.filters.minimumSizeHint().width() + 2 * header.horizontalSpacing()
+        narrow = self.width() - self.content.contentsMargins().left() * 2 < needed
+        if narrow != (header.itemAtPosition(1, 0) is not None):
+            header.removeWidget(self.filters)
+            if narrow:
+                header.addWidget(self.filters, 1, 0, 1, 3)
+            else:
+                header.addWidget(self.filters, 0, 1)
 
     def add_root(self, path):
         self.folder.addItem(f"{path.parent.name} / {path.name}", str(path))
@@ -206,13 +290,15 @@ class Gallery(QDialog):
 
         self.pool.submit(run)
 
-    def reload(self):
+    def reload(self, *, select=None):
         self.epoch += 1
+        self.restore_path = select
         self.by_path.clear()
         self.grid.clear()
         self.active = 0
         self.waiting.clear()
-        self.info.setText("Looking for screenshots…")
+        self.empty.setText("Looking for screenshots…")
+        self.body.setCurrentWidget(self.empty)
         self.count.setText("Scanning")
         self.develop.setEnabled(False)
         self.reveal.setEnabled(False)
@@ -226,7 +312,6 @@ class Gallery(QDialog):
             for file, stamp in result or []:
                 date = datetime.fromtimestamp(stamp).strftime("%b %d, %Y   ·   %H:%M")
                 item = QListWidgetItem(file.stem[:24] + chr(10) + date)
-                item.setSizeHint(QSize(260, 193))
                 item.setData(Qt.ItemDataRole.UserRole, file)
                 item.setData(Qt.ItemDataRole.UserRole + 1, date)
                 item.setToolTip(str(file))
@@ -235,29 +320,27 @@ class Gallery(QDialog):
                 self.by_path[file] = item
             self.waiting = list(reversed(self.by_path))
             self.filter()
-            if not self.by_path:
-                self.info.setText("No images yet. Choose Browse to open an existing screenshot folder.")
         else:
             self.active -= 1
             item = self.by_path[path]
             if result:
-                image, place, detail, edited = result
+                image, size, location, edited = result
                 thumb = QPixmap.fromImage(image).scaled(
-                    246,
-                    139,
+                    THUMBNAIL_SIZE,
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation,
                 )
                 icon = QIcon(thumb)
                 icon.addPixmap(thumb, QIcon.Mode.Selected)
                 item.setIcon(icon)
-                item.setText(
-                    place[:29]
-                    + chr(10)
-                    + item.data(Qt.ItemDataRole.UserRole + 1)
-                    + ("  ·  " + edited if edited else "")
-                )
-                item.setToolTip(f"{path}" + chr(10) + detail)
+                title = location.place or path.stem
+                date = item.data(Qt.ItemDataRole.UserRole + 1)
+                position = location.display(self.cfg.feet)
+                short = location.display(self.cfg.feet, compact=True) or "No GPS"
+                caption = "   ·   ".join(filter(None, (location.tail, location.flight, date, edited)))
+                item.setText(f"{title}\n{short}\n{caption}")
+                detail = "   ·   ".join(filter(None, (location.place, position or "No GPS")))
+                item.setToolTip(f"{path}\n{size}\n{detail}\n{location.identity}".strip())
                 if self.search.text():
                     self.filter()
             else:
@@ -276,25 +359,61 @@ class Gallery(QDialog):
         text = self.search.text().casefold().strip()
         visible = []
         for file, item in self.by_path.items():
-            hide = bool(text and text not in (file.name + " " + item.text()).casefold())
+            hide = bool(
+                text and text not in (file.parent.name + " " + file.name + " " + item.text()).casefold()
+            )
             item.setHidden(hide)
             if not hide:
                 visible.append(item)
         self.count.setText(f"{len(visible)} photos")
-        if visible and self.grid.currentItem() not in visible:
+        self.arrange_header()
+        if not visible:
+            self.empty.setText(
+                "No matching shots"
+                if text
+                else "No images yet. Choose Browse to open a screenshot folder."
+            )
+        self.body.setCurrentWidget(self.grid if visible else self.empty)
+        preferred = self.by_path.get(self.restore_path)
+        if preferred is not None and not preferred.isHidden():
+            self.select_photo(self.restore_path)
+            self.restore_path = None
+        elif visible and self.grid.currentItem() not in visible:
             self.grid.setCurrentItem(visible[0])
         self.selection()
 
     def selection(self):
         item = self.grid.currentItem()
         valid = item is not None and not item.isHidden()
+        self.group.setEnabled(valid)
         self.reveal.setEnabled(valid)
         self.develop.setEnabled(valid)
-        if valid and item:
-            path = item.data(Qt.ItemDataRole.UserRole)
-            self.info.setText(path.name + "    " + item.toolTip().partition(chr(10))[2])
-        else:
-            self.info.setText("No matching shots")
+
+    def group_flight(self):
+        from .flight_ui import Flights
+
+        items = []
+        for file, item in self.by_path.items():
+            if not item.isHidden():
+                try:
+                    items.append((file, file.stat().st_mtime))
+                except OSError:
+                    continue
+        parent = self.parentWidget()
+        book = getattr(getattr(parent, "engine", None), "flights", None)
+        dialog = Flights(self.cfg, book, self, items=items)
+        selected = self.grid.currentItem()
+        if selected:
+            photo = str(selected.data(Qt.ItemDataRole.UserRole))
+            for i, leg in enumerate(dialog.legs):
+                if photo in leg.files:
+                    dialog.session.setCurrentIndex(i)
+                    break
+        if dialog.exec() and dialog.output:
+            self.add_root(dialog.output)
+            self.folder.setCurrentIndex(self.folder.count() - 1)
+            self.search.clear()
+        dialog.deleteLater()
 
     def reveal_image(self):
         item = self.grid.currentItem()
@@ -303,20 +422,46 @@ class Gallery(QDialog):
                 QUrl.fromLocalFile(str(item.data(Qt.ItemDataRole.UserRole).parent))
             )
 
-    def open_editor(self):
-        from .editor import Editor
+    def select_photo(self, path):
+        item = self.by_path.get(path)
+        if item is not None and not item.isHidden():
+            self.grid.setCurrentItem(item)
+            self.grid.scrollToItem(item)
+            self.grid.setFocus()
 
+    def open_viewer(self, item):
+        from .viewer import Viewer
+
+        if item.isHidden():
+            return
         paths = [path for path, item in self.by_path.items() if not item.isHidden()]
+        viewer = Viewer(
+            paths, paths.index(item.data(Qt.ItemDataRole.UserRole)), self, feet=self.cfg.feet
+        )
+        edit = viewer.exec()
+        index = viewer.index
+        viewer.deleteLater()
+        self.select_photo(paths[index])
+        if edit:
+            self.edit_photo(paths, index)
+
+    def open_editor(self):
         item = self.grid.currentItem()
         if not item or item.isHidden():
             return
+        paths = [path for path, item in self.by_path.items() if not item.isHidden()]
+        self.edit_photo(paths, paths.index(item.data(Qt.ItemDataRole.UserRole)))
+
+    def edit_photo(self, paths, index):
+        from .editor import Editor
+
         try:
-            dialog = Editor(paths, paths.index(item.data(Qt.ItemDataRole.UserRole)), self.cfg, self)
+            dialog = Editor(paths, index, self.cfg, self)
             dialog.exec()
             if dialog.exported:
-                self.reload()
+                self.reload(select=paths[dialog.index])
             else:
-                self.grid.setCurrentItem(self.by_path[paths[dialog.index]])
+                self.select_photo(paths[dialog.index])
                 for path in dialog.changed:
                     if path in self.by_path:
                         self.waiting.append(path)

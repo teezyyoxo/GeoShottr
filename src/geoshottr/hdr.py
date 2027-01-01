@@ -57,15 +57,20 @@ def is_pq(path):
 def tone_map(path, bounds=None):
     """Decode PQ at 16 bits before mapping to SDR, including for the JPEG companion."""
     from PySide6.QtCore import Qt
-    from PySide6.QtGui import QImage, QImageReader
-
-    from .windows import bridge
+    from PySide6.QtGui import QImageReader
 
     reader = QImageReader(str(path))
     size = reader.size()
     if bounds and size.isValid() and (size.width() > bounds.width() or size.height() > bounds.height()):
         reader.setScaledSize(size.scaled(bounds, Qt.AspectRatioMode.KeepAspectRatio))
-    source = reader.read()
+    return mapped_image(reader.read())
+
+
+def mapped_image(source):
+    from PySide6.QtGui import QImage
+
+    from .windows import bridge
+
     if source.format() not in (QImage.Format.Format_RGBX64, QImage.Format.Format_RGBA64):
         source = source.convertToFormat(QImage.Format.Format_RGBA64)
     dest = QImage(source.size(), QImage.Format.Format_RGBX8888)
@@ -77,6 +82,24 @@ def tone_map(path, bounds=None):
         source.width() * source.height(),
     )
     return dest
+
+
+def viewer_images(source):
+    """Decode once. Keep a mapped fallback for SDR screens and an FP16 HDR surface."""
+    from PySide6.QtGui import QColorSpace, QImage
+
+    from .windows import bridge
+
+    if source.format() not in (QImage.Format.Format_RGBX64, QImage.Format.Format_RGBA64):
+        raise ValueError("Expected 16-bit HDR pixels")
+    fallback = mapped_image(source)
+    bridge().gs_hdr_linear(
+        c.addressof(c.c_char.from_buffer(source.bits())), source.width() * source.height()
+    )
+    if not source.reinterpretAsFormat(QImage.Format.Format_RGBA16FPx4):
+        raise ValueError("Could not prepare the HDR display surface")
+    source.setColorSpace(QColorSpace.NamedColorSpace.SRgbLinear)
+    return fallback, source
 
 
 def jpeg_image(path):

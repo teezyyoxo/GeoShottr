@@ -5,12 +5,12 @@
 Close the simulator before installing or changing an add-on. Leave GeoShottr running on the same computer while flying.
 
 - **Windows** — Extract the installer ZIP, run Setup and leave **Set up GeoShottr and choose simulator add-ons** checked. If using a portable archive, extract the entire folder and open GeoShottr.exe. Keep the adjoining `_internal` folder.
-- **macOS** — Choose the DMG for your Mac. Drag GeoShottr into Applications and open **Choose simulator add-ons** on the disk image, or use **Add-ons** in the app. The preview needs macOS flight testing. A build without Apple notarization may be blocked.
+- **macOS** — Choose the DMG for your Mac. Drag GeoShottr into Applications and open **Choose simulator add-ons** on the disk image, or use **Settings → Toolbar** in the app. The preview needs macOS flight testing. A build without Apple notarization may be blocked.
 - **Linux** — Give the AppImage execute permission and open it. Alternatively, extract the tar archive and run `sh install.sh` in the GeoShottr folder for a per-user install, desktop launcher and X-Plane picker. For portable use, launch `./GeoShottr` directly. A desktop without a tray keeps the window accessible.
 
 ### First run
 
-1. Choose **Scan for simulators** to start discovery, or **Add manually** to point to a custom installation. Enable each edition separately. Windows distinguishes Microsoft Flight Simulator (2020) from Microsoft Flight Simulator 2024. All three platforms support X-Plane 11 and 12. Choose a toolbar or plugin beside each edition if you want one. Leave all simulators unchecked for Gallery only.
+1. Choose **Scan for simulators** to start discovery, or **Add manually** to point to a custom installation. Enable each edition separately. Windows distinguishes Microsoft Flight Simulator 2020 from Microsoft Flight Simulator 2024. All three platforms support X-Plane 11 and 12. Choose a toolbar or plugin beside each edition if you want one. Leave all simulators unchecked for Gallery only.
 2. Select the folders to **monitor** for screenshots from Game Bar, X-Plane or other capture tools. GeoShottr adds the aircraft position to a copy and leaves each original in place. The MSFS shortcut and toolbar save directly to your destination. The X-Plane plugin uses the simulator’s **Output** folder for the original. Choose a separate destination for tagged shots and Gallery exports. The suggested folder is **Pictures → GeoShottr**.
 3. Choose the format and altitude units, then click **Finish**. GeoShottr creates the destination if needed, installs the selected add-ons and opens the main window. Return using the Windows system tray, macOS menu bar or a supported Linux desktop panel. Without a tray, reopen the app from its launcher.
 
@@ -19,14 +19,30 @@ Replay the tour from **Settings → General → Run setup tour**. You can adjust
 ### How the add-on choices work
 
 - **Install toolbar** or **Install plugin** appears when the add-on is missing. Check it to install it on **Finish**. Leave it unchecked to use desktop capture alone.
-- **Use installed toolbar** or **Use installed plugin** connects the existing add-on. Uncheck it and finish setup to disconnect it. Its icon or menu can still appear in the simulator. You can reconnect it later without reinstalling. To remove a managed copy, close the simulator and choose **Add-ons → Remove selected**.
+- **Use installed toolbar** or **Use installed plugin** connects the existing add-on. Uncheck it and finish setup to disconnect it. Its icon or menu can still appear in the simulator. You can reconnect it later without reinstalling. To remove a managed copy, close the simulator and choose **Settings → Toolbar → Remove selected**.
 - **Add manually** shows common paths for your operating system and simulator. Choose **Use path**, paste a path or browse, then choose **Select folder**. For [MSFS 2020](https://flightsimulator.zendesk.com/hc/en-us/articles/7058492594588-How-to-install-mods-in-Microsoft-Flight-Simulator-2020), choose **Community**. For [MSFS 2024](https://flightsimulator.zendesk.com/hc/en-us/articles/17046732768796-3rd-party-add-ons-and-Community-folder), GeoShottr prefers [Community2024](https://docs.flightsimulator.com/msfs2024/retail/devmode/menus/tools_info/virtual-file-system/virtual-file-system-information/) when available and keeps an existing toolbar in place. For [X-Plane](https://www.x-plane.com/manuals/desktop/), select the main installation folder containing the app and **Resources/plugins**.
 
 Monitoring ignores existing files at startup. It skips shots without a fresh position or when a shared folder has more than one possible flight. Select a specific simulator for each folder to avoid ambiguity. Run one edition of each simulator at a time.
 
 ## Gallery and editing
 
-Open **Gallery** from the app or tray, even with the simulator closed. It includes your output, previous output folders and older **Geotagged** directories under monitored folders. **Browse** opens another library for this session. Filter by place or filename and double-click a shot. Choose **Gallery** in the editor to return to your photos. **Back to GeoShottr**, **Esc** or the Gallery window’s close button brings the main window forward, even if you started in the tray.
+Open **Gallery** from the app or tray, even with the simulator closed. It includes your output, previous output folders and older **Geotagged** directories under monitored folders. **Browse** opens another library for this session. Filter by place or filename.
+
+In **2.0.0-dev2**, double-click a photo or press **Enter** on a selected tile to view the file at full resolution. The viewer shows the saved file, including any edits baked into an export. The editor keeps your separate adjustments and undo history. Viewing alone changes neither the file nor its history.
+
+The viewer shows the place, latitude, longitude and available altitude below the photo. Tiles round coordinates to three decimal places. Hover over a tile or open the viewer to see five. Select a photo to use **Open folder** or **Edit photo** at the top. The altitude follows **Feet** or **Meters**. For older GeoShottr JPEGs with the original simulator and camera tags and no altitude reference, Gallery reads the stored number as feet. This leaves the file untouched.
+
+| Viewer control | Action |
+| --- | --- |
+| **←** and **→** | Browse the current results in Gallery order. |
+| **Fit** or **F** | See the whole photo. This is the initial view. |
+| **100%** or **1** | Show one image pixel per physical display pixel. Drag to pan. Double-click a detail to zoom in or double-click again to fit. |
+| **Edit** or **E** | Open the displayed photo in the editor. **Edit photo** in Gallery goes there directly. |
+| **Gallery** or **Esc** | Return to the grid with the last photo selected. |
+
+On Windows, GeoShottr HDR PNGs display in HDR when supported and enabled. **HDR → SDR** means the viewer is showing a tone-mapped copy on screen. The file stays in HDR.
+
+Choose **Gallery** in the editor to return to the grid. From the grid, **Back to GeoShottr**, **Esc** or the window’s close button brings the main window forward, even if you started in the tray.
 
 - Choose a look or import a 3D `.cube` LUT. Adjust intensity, exposure, highlights, shadows, color, film fade, clarity and vignette. The RGB histogram follows the preview.
 - Choose a crop ratio, click **Crop**, drag a rectangle and click **Apply**. **Clear** removes the crop. Drag the **Compare** divider to check your adjustments at the same crop. **Original** shows the full untouched image.
@@ -34,6 +50,44 @@ Open **Gallery** from the app or tray, even with the simulator closed. It includ
 - **Export** makes a new copy. Choose PNG, JPEG or WebP, a maximum long edge and whether to keep EXIF and GPS. Set WebP quality to 100 for lossless compression. Edits use 8-bit SDR, including edits of tone-mapped HDR sources. For an exact copy with all original metadata and dynamic range, choose **Untouched original**.
 
 GeoShottr keeps the original and up to 100 edit steps in each timeline. Back up the original photo, any exported versions and the profile’s **edits** and **luts** directories. On Windows the profile is in `%LOCALAPPDATA%\GeoShottr`. The history records the source path and fingerprint, without storing a backup of the image. If a linked original moves, use **Locate original** on its version and select the matching file. Moving edited files to another drive, changing their timestamps or clearing the profile can break their links. A copy sent to someone else does not include your edit history.
+
+### Film and retouching in 2.1
+
+Each thumbnail fills a numbered film frame, with the location, coordinates and altitude underneath when available. Gallery centers and crops thumbnails to fit. Double-click a photo to see the entire image without the film frame. The frame appears only in the grid.
+
+Open **Edit photo → Film** to see six previews of the current photo. Try **Daylight 100** for a natural sky, **Amber 200** for a sunset or **Tungsten 800** for city lights. Adjust **Intensity** or choose **Clear look**. Under **Develop → Effects**, **Grain** adds texture and **Halation** adds a warm glow around bright areas.
+
+Open **Retouch** to clean up a distraction. All repairs run on your computer without AI, uploads or a subscription.
+
+- **Remove MSFS toolbar handle** looks for the pale line and triangle near the top center. Check the result at **100%**. It works best against sky and clouds. If the handle crosses a sharp edge or the detector misses it, try **Clone**.
+- **Heal** blends in surrounding colors. Brush a little beyond the object you want to hide. For a straight line, click one endpoint and **Shift-click** the other.
+- **Clone** copies pixels from a clean area. Click to sample, then brush over the distraction. **Alt-click** or choose **Set source** to sample again.
+- **Show mask** highlights the area covered by your strokes. **Erase** brushes the retouching away. **Clear retouch** removes all repairs while keeping the crop and color adjustments.
+- Adjust brush size in source pixels, feather and opacity. Scroll over the photo to zoom, right-drag to pan and choose **Fit** to see the whole crop.
+
+Every completed stroke can be undone, even after reopening the photo. Repairs follow the original image when you change the crop. The mask overlay stays out of exports. To save a finished photo, use **Export**.
+
+## Flight folders
+
+In **2.1.0-dev1**, choose a mode on the second setup screen or under **Settings → Flights**.
+
+- **Review manually** is the default. Captures go to the usual output folder. Open **Flights** to pick a session, correct the suggested airport codes and aircraft details, check the photos you want, and copy them into a new folder. The files you started with stay where they are.
+- **Automatic folders** sends each new capture directly to a dated route folder, such as `KFFC → KPDK · 2026-12-24 1635`. There is no extra flat copy. An incomplete route can start with **Unknown arrival**. A confirmed arrival updates the folder once exports and Gallery are closed. GeoShottr leaves the folder in place if you add other files, change the folder, or the operating system prevents the rename.
+- **Off** skips new session records. Previously saved sessions remain available. You can still group PNG and JPEG files from Gallery.
+
+**General aviation** works offline. Open GeoShottr before taxi and keep the sim connected on the ground for at least 20 seconds after landing. The app uses ground status, distance, field elevation and the [OurAirports index](https://ourairports.com/data/) to suggest airports. It can miss off-airport landings or a departure if you connect in midair. A short touch-and-go stays in the same flight. Aircraft changes, long gaps and large position jumps can start a new flight.
+
+Open **Flights** to enter a registration or route for the current session. **Use for current flight** affects subsequent photos. **Start new flight** separates another leg, including a turnaround before takeoff. After a restart you can review previously saved flights. Use **Gallery → Group Flight** to copy selected screenshots into one flight folder. GeoShottr suggests sessions based on file times, starting a new one after a gap of more than 90 minutes. Choose **All visible** to combine shots from multiple sessions. Confirm your choices before copying. This copies saved images, so export an edit first if you want the edited pixels.
+
+### Registration and flight number
+
+The main view shows the aircraft details. Look in the full-resolution viewer, or search the filmstrip by registration, flight number, airport folder, place or filename. New tagged photos use EXIF UserComment, with XPKeywords as a fallback to preserve an existing comment. A missing registration uses the optional fallback in Settings or reads **Unknown**. A flight number is only added when supplied. Older files do not acquire new metadata until you make a flight copy. Turn off metadata on an edited export to omit these details and GPS.
+
+### SimBrief
+
+Enter your numeric **Pilot ID** under **Settings → Flights** or **SimBrief and tail number** in setup. Use **Test connection**, then save. GeoShottr requests [your latest dispatch](https://developers.navigraph.com/docs/simbrief/fetching-ofp-data) over HTTPS on startup, when the capture engine restarts and when you press the refresh icon next to the status. It sends the Pilot ID, without sending screenshots or position data. The ID stays in your local settings, separate from your personal defaults. Choose **Disconnect** and save to turn requests off.
+
+The main screen shows the route returned by SimBrief. Online means the latest request succeeded. The plan can still be for another flight. GeoShottr only matches a recent plan automatically with supporting evidence from the simulator. Confirm a plan manually with **Use SimBrief** in Flights. A detected landing can replace a planned airport after a diversion. Session records in the local profile's `flights` directory contain capture paths, start time, simulator, aircraft and route details. There is no saved continuous GPS track.
 
 ## Live map
 
@@ -43,11 +97,11 @@ The desktop switches to **Live map** on a fresh connection. Select **Recent capt
 
 Open **Settings → Updates**. Manual checks are the default. Choose notifications or automatic updates and save to enable checks at startup and daily. Checks contact GitHub for the latest stable release. Downloads are checked for the expected package, size and SHA-256. A matching stable version can replace its development preview.
 
-Installation starts on **Quit** after the capture workers stop. Closing to the tray keeps the app running. Cancel a staged update from the Updates tab. Windows runs per-user Setup, leaving portable folders unchanged. Open the installed copy from Start afterward. Use a writable installed app on macOS, or an AppImage or per-user installation on Linux. Recheck simulator add-ons separately from **Add-ons** with the simulator closed.
+Installation starts on **Quit** after the capture workers stop. Closing to the tray keeps the app running. Cancel a staged update from the Updates tab. Windows runs per-user Setup, leaving portable folders unchanged. Open the installed copy from Start afterward. Use a writable installed app on macOS, or an AppImage or per-user installation on Linux. Recheck simulator add-ons separately from **Settings → Toolbar** with the simulator closed.
 
 ## Capture
 
-**Microsoft Flight Simulator (2020) and Microsoft Flight Simulator 2024** — Keep using Game Bar or your existing PNG capture tool. You can also set a combination under **Capture**. The default is **Ctrl + Shift + G**. The direct shortcut uses SimConnect and arms only when GeoShottr is monitoring a live flight with MSFS in front. Check for conflicts in MSFS.
+**Microsoft Flight Simulator 2020 and Microsoft Flight Simulator 2024** — Keep using Game Bar or your existing PNG capture tool. You can also set a combination under **Capture**. The default is **Ctrl + Shift + G**. The direct shortcut uses SimConnect and arms only when GeoShottr is monitoring a live flight with MSFS in front. Check for conflicts in MSFS.
 
 **Resolution and HDR** — The shortcut and toolbar capture the MSFS window at its output size. If the sim renders at 8K and outputs 4K you get a 4K screenshot. Live 8K and HDR capture are experimental. Windows HDR on the sim’s display selects a 16-bit HDR PNG (BT.2100 PQ). JPEGs and the app preview are tone-mapped for SDR. Choose PNG or PNG + JPG to keep HDR and use an HDR-aware viewer. If capture fails, keep the window on one display and try again, or monitor a folder for PNGs.
 
@@ -75,7 +129,7 @@ The PNG option preserves the compressed image. An incoming JPEG stays a JPEG and
 
 ## Maintenance
 
-- **Add-ons** checks installed files against the package. Use **Check again** to refresh. For a manual install choose the simulator and **Browse for folder**, select its Community2024 folder (MSFS 2024), Community folder (MSFS 2020) or X-Plane root, then choose **Install**. The action changes to **Update**, **Reinstall**, or **Repair** for an existing add-on. Hover over a shortened path to see it in full, or use the copy button. Review the destination before confirming. For a missing installation, reconnect its drive or select the right path. Use **Remove selected** before discarding a portable installation. Locally changed files stay in place. Windows interactive uninstall offers the same choice. Silent installs and uninstalls skip add-ons.
+- **Settings → Toolbar** checks installed files against the package. Use **Check again** to refresh. For a manual install choose the simulator and **Browse for folder**, select its Community2024 folder (MSFS 2024), Community folder (MSFS 2020) or X-Plane root, then choose **Install**. The action changes to **Update**, **Reinstall**, or **Repair** for an existing add-on. Hover over a shortened path to see it in full, or use the copy button. Review the simulator, toolbar or plugin version and destination. Click **Cancel** to leave files unchanged. Confirmed file changes apply immediately, even if you cancel other settings. For a missing installation, reconnect its drive or select the right path. Use **Remove selected** before discarding a portable installation. Locally changed files stay in place. Windows interactive uninstall offers the same choice. Silent installs and uninstalls skip add-ons.
 - **Pause** stops new jobs. Closing the window can leave the app in the tray. Choose **Quit** to disconnect. Clearing recent shots clears only the window’s history.
 - **More → Diagnostics** checks the app and reports recent activity. Review it before exporting. No report is uploaded. If an export failed, check free space and permissions and retry the last failed export from a monitored folder. Retries use its original position.
 - **Reporting a flight test** — Include simulator build, operating system, processor, screenshot method, expected and observed location and altitude units. Try the ground, an airborne shot, a delayed shot with the panel hidden and a shot after reconnecting. Mention whether the location appeared in your photo app and which format you used. Share only the parts of the diagnostic report you’re comfortable posting.

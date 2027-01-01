@@ -6,7 +6,7 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from PySide6.QtCore import QRectF, Qt, QTimer, QUrl
+from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QDesktopServices,
     QFontDatabase,
@@ -91,11 +91,11 @@ def sim_options(cfg):
     if not enabled:
         return {"auto": "No simulators enabled"}
     if len(enabled) == 1:
-        return {cfg.sim: SHORT[enabled[0]]}
+        return {cfg.sim: TITLES[enabled[0]]}
     return {
         "auto": "All enabled simulators",
-        **{k: SHORT[k] for k in enabled},
-        **({cfg.sim: FAMILIES[cfg.sim]} if cfg.sim in FAMILIES else {}),
+        **{k: TITLES[k] for k in enabled},
+        **({cfg.sim: f"Any {FAMILIES[cfg.sim]}"} if cfg.sim in FAMILIES else {}),
     }
 
 
@@ -103,7 +103,11 @@ def folder_options():
     return {
         "auto": "Any enabled simulator",
         **{k: SHORT[k] for k in supported()},
-        **{k: name for k, name in FAMILIES.items() if any(matches(k, s) for s in supported())},
+        **{
+            k: f"Any {name} edition"
+            for k, name in FAMILIES.items()
+            if any(matches(k, s) for s in supported())
+        },
     }
 
 
@@ -141,20 +145,113 @@ class AddonPath(QLabel):
         text = str(path)
         if metrics.horizontalAdvance(text) > self.width():
             # Prefer intact folder names on both sides of the ellipsis.
-            for start in range(2, len(path.parts) - 1):
+            for start in range(max(2, len(path.parts) - 4), len(path.parts) - 1):
                 text = str(Path(path.anchor, "…", *path.parts[start:]))
                 if metrics.horizontalAdvance(text) <= self.width():
                     break
         self.setText(metrics.elidedText(text, Qt.TextElideMode.ElideMiddle, self.width()))
 
 
-class Setup(QDialog):
-    def __init__(self, parent=None, uninstall=False):
+def toolbar_path(item, indent=0):
+    path = str(item.target)
+    directory = QHBoxLayout()
+    directory.setContentsMargins(indent, 0, 0, 0)
+    directory.addWidget(AddonPath(path), 1)
+    copy = button("", lambda: QApplication.clipboard().setText(path))
+    copy.setObjectName("copyPath")
+    copy.setIcon(QIcon(glyph("copy")))
+    copy.setToolTip("Copy full path")
+    copy.setAccessibleName(f"Copy full path for {TITLES[item.kind]}")
+    directory.addWidget(copy)
+    return directory
+
+
+def toolbar_info(item, version):
+    source = "Microsoft Store" if item.edition == "Store" else item.edition
+    component = "Plugin" if item.xp else "Toolbar"
+    info = QLabel(f"{source}  ·  {component} {version or ''}".strip())
+    info.setTextFormat(Qt.TextFormat.PlainText)
+    text_style(info, "muted")
+    return info
+
+
+class ToolbarConfirmation(QDialog):
+    def __init__(self, parent, selection, action):
         super().__init__(parent)
-        self.setWindowTitle("GeoShottr · Manage add-ons")
-        self.setMinimumWidth(540)
+        self.setWindowTitle("GeoShottr · Toolbar")
+        remove = action == "Remove"
+        components = {"plugin" if item.xp else "toolbar" for item in selection}
+        noun = next(iter(components)) if len(components) == 1 else "component"
+        if len(selection) > 1:
+            noun = f"{len(selection)} {noun}s"
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 18)
+        layout.setSpacing(14)
+        title = QLabel(f"{action} {noun}?")
+        text_style(title, "title")
+        layout.addWidget(title)
+        message = QLabel(
+            "Only managed files will be removed. Your screenshots and edits stay in place."
+            if remove
+            else "Close the simulator first. Changes take effect the next time it starts."
+        )
+        message.setWordWrap(True)
+        text_style(message, "muted")
+        layout.addWidget(message)
+        targets = QWidget()
+        cards = QVBoxLayout(targets)
+        cards.setContentsMargins(0, 0, 0, 0)
+        cards.setSpacing(8)
+        for item in selection:
+            card = QWidget()
+            card.setObjectName("simRow")
+            content = QVBoxLayout(card)
+            content.setContentsMargins(14, 12, 12, 8)
+            content.setSpacing(4)
+            name = QLabel(TITLES[item.kind])
+            text_style(name, "section")
+            content.addWidget(name)
+            version = item.installed
+            if not remove:
+                version = (
+                    f"{version} → {addons.VERSION}"
+                    if version and version != addons.VERSION
+                    else addons.VERSION
+                )
+            content.addWidget(toolbar_info(item, version))
+            content.addLayout(toolbar_path(item))
+            cards.addWidget(card)
+        scroll = QScrollArea()
+        scroll.setObjectName("addons")
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(targets)
+        scroll.setFixedHeight(min(244, targets.sizeHint().height() + 2))
+        layout.addWidget(scroll)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel = button("Cancel", self.reject)
+        cancel.setDefault(True)
+        cancel.setFocus()
+        actions.addWidget(cancel)
+        self.confirm = button(action, self.accept, not remove)
+        self.confirm.setAutoDefault(False)
+        if remove:
+            self.confirm.setObjectName("remove")
+        actions.addWidget(self.confirm)
+        layout.addLayout(actions)
+        self.setMinimumWidth(456)
+        self.resize(520, self.minimumSizeHint().height())
+
+
+class ToolbarPanel(QWidget):
+    changed = Signal(object)
+    finished = Signal()
+
+    def __init__(self, parent=None, *, uninstall=False, standalone=False, connection=None):
+        super().__init__(parent)
         self.uninstall = uninstall
-        self.applied = []
+        self.standalone = standalone
+        self.loaded = False
         self.extra = []
         self.options = []
         self.states = {}
@@ -162,7 +259,7 @@ class Setup(QDialog):
         layout.setContentsMargins(20, 16, 20, 18)
         layout.setSpacing(14)
         header = QHBoxLayout()
-        heading = QLabel("Remove in-flight add-ons" if uninstall else "In-flight add-ons")
+        heading = QLabel("Remove toolbar and plugins" if uninstall else "In-flight toolbar")
         text_style(heading, "title")
         header.addWidget(heading)
         header.addStretch()
@@ -171,13 +268,15 @@ class Setup(QDialog):
         header.addWidget(refresh)
         layout.addLayout(header)
         message = QLabel(
-            "Select the add-ons to remove. Your screenshots and preferences will stay in place."
+            "Select the installations to remove. Your screenshots and preferences will stay in place."
             if uninstall
-            else "Select a simulator below. Close it before making changes."
+            else "Close the simulator before making changes. Confirmed changes apply immediately."
         )
         text_style(message, "muted")
         message.setWordWrap(True)
         layout.addWidget(message)
+        if connection is not None:
+            layout.addWidget(connection)
         self.list = QScrollArea()
         self.list.setObjectName("addons")
         self.list.setWidgetResizable(True)
@@ -185,8 +284,7 @@ class Setup(QDialog):
         layout.addWidget(self.list, 1)
         if not uninstall:
             self.manual = combo(
-                ({"msfs2024": "MSFS 2024", "msfs2020": "MSFS 2020"} if sys.platform == "win32" else {})
-                | {"xp12": "X-Plane 12", "xp11": "X-Plane 11"},
+                {k: TITLES[k] for k in ("msfs2024", "msfs2020", "xp12", "xp11") if k in supported()},
                 "msfs2024" if sys.platform == "win32" else "xp12",
             )
             self.manual.setAccessibleName("Simulator to add manually")
@@ -201,16 +299,13 @@ class Setup(QDialog):
             layout.addLayout(manual)
         actions = QHBoxLayout()
         self.remove = None
-        if parent and not uninstall:
+        if not standalone and not uninstall:
             self.remove = button("Remove selected…", lambda: self.apply(True))
             self.remove.setObjectName("remove")
             actions.addWidget(self.remove)
         actions.addStretch()
-        actions.addWidget(
-            button(
-                "Keep add-ons" if uninstall else "Desktop only" if not parent else "Cancel", self.reject
-            )
-        )
+        if standalone:
+            actions.addWidget(button("Keep installed" if uninstall else "Desktop only", parent.reject))
         self.primary = button(
             "Remove selected…" if uninstall else "Install or repair…",
             lambda: self.apply(uninstall),
@@ -220,7 +315,16 @@ class Setup(QDialog):
             self.primary.setObjectName("remove")
         actions.addWidget(self.primary)
         layout.addLayout(actions)
-        self.update_list()
+        self.feedback = QLabel()
+        self.feedback.setWordWrap(True)
+        text_style(self.feedback, "muted")
+        self.feedback.hide()
+        layout.addWidget(self.feedback)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.loaded:
+            self.update_list()
 
     def update_actions(self):
         states = {self.states[item] for cb, item in self.options if cb.isEnabled() and cb.isChecked()}
@@ -250,19 +354,13 @@ class Setup(QDialog):
         content.setSpacing(4)
         top = QHBoxLayout()
         top.setSpacing(11)
-        cb = check(item.simulator, result.selectable and selected)
+        cb = check(TITLES[item.kind], result.selectable and selected)
         text_style(cb, "simName")
         cb.setEnabled(result.selectable)
         cb.setAccessibleDescription(f"{item.edition}. {result.message}. {item.target}")
         cb.toggled.connect(self.update_actions)
         self.options.append((cb, item))
         top.addWidget(cb)
-        component = "Plugin" if item.xp else "Toolbar"
-        edition = "Microsoft Store" if item.edition == "Store" else item.edition
-        info = QLabel(f"{edition} · {component}" + (f" {version}" if version else ""))
-        info.setTextFormat(Qt.TextFormat.PlainText)
-        text_style(info, "muted")
-        top.addWidget(info)
         top.addStretch()
         state = QLabel(
             {
@@ -280,25 +378,20 @@ class Setup(QDialog):
         state.setToolTip(result.message)
         top.addWidget(state)
         content.addLayout(top)
+        info = toolbar_info(item, version)
+        info.setIndent(25)
+        content.addWidget(info)
         if result.state == "review":
             detail = QLabel(result.message)
             detail.setTextFormat(Qt.TextFormat.PlainText)
             detail.setWordWrap(True)
             content.addWidget(detail)
-        path = str(item.target)
-        directory = QHBoxLayout()
-        directory.setContentsMargins(25, 0, 0, 0)
-        directory.addWidget(AddonPath(path), 1)
-        copy = button("", lambda: QApplication.clipboard().setText(path))
-        copy.setObjectName("copyPath")
-        copy.setIcon(QIcon(glyph("copy")))
-        copy.setToolTip("Copy full path")
-        copy.setAccessibleName(f"Copy {item.simulator} add-on path")
-        directory.addWidget(copy)
-        content.addLayout(directory)
+        content.addLayout(toolbar_path(item, 25))
         return card
 
     def update_list(self):
+        self.loaded = True
+        self.feedback.hide()
         selected = {(i.kind, i.target): cb.isChecked() for cb, i in self.options}
         self.options = []
         self.states.clear()
@@ -318,7 +411,7 @@ class Setup(QDialog):
             )
         if not self.options:
             empty = QLabel(
-                "No managed add-ons found."
+                "No managed installations found."
                 if self.uninstall
                 else "No simulators found. Choose a simulator and browse for its folder below."
             )
@@ -330,11 +423,8 @@ class Setup(QDialog):
         col.addStretch()
         self.list.setWidget(wrap)
         self.update_actions()
-        height = min(252, wrap.sizeHint().height())
-        if not self.isVisible() or height > self.list.height():
-            self.list.setMinimumHeight(height)
-            self.resize(self.width() if self.isVisible() else 640, self.minimumSizeHint().height())
-            self.list.setMinimumHeight(68)
+        if self.standalone:
+            self.list.setMinimumHeight(min(252, wrap.sizeHint().height()))
 
     def browse(self):
         sim = self.manual.currentData()
@@ -362,34 +452,43 @@ class Setup(QDialog):
                 self, "Shared folder", "Choose separate add-on folders for the two editions."
             )
             return
-        action = "Remove from" if remove else f"{self.install_action} in"
-        review = action + "\n\n" + "\n".join(f"{i.simulator} · {i.target}" for i in selection)
-        if (
-            QMessageBox.question(
-                self,
-                "Confirm changes",
-                review,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            != QMessageBox.StandardButton.Yes
-        ):
+        review = ToolbarConfirmation(self, selection, "Remove" if remove else self.install_action)
+        accepted = review.exec()
+        review.deleteLater()
+        if not accepted:
             return
+        applied = []
         errors = []
         for item in selection:
             try:
                 addons.apply(item, remove)
-                self.applied.append((item, remove))
+                applied.append((item, remove))
             except Exception as exc:
                 errors.append(item.label + " · " + str(exc))
+        self.update_list()
         if errors:
             QMessageBox.warning(self, "Some components were skipped", "\n".join(errors))
-            self.update_list()
-        else:
-            QMessageBox.information(
-                self, "GeoShottr", "Changes saved. Restart the simulator to load them."
-            )
-            self.accept()
+        if applied:
+            self.feedback.setText("Changes applied. Restart the simulator to load them.")
+            self.feedback.show()
+            self.changed.emit(applied)
+        if not errors:
+            self.finished.emit()
+
+
+class Setup(QDialog):
+    """Standalone installer and uninstaller host for the same toolbar controls."""
+
+    def __init__(self, parent=None, uninstall=False):
+        super().__init__(parent)
+        self.setWindowTitle("GeoShottr · Toolbar")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.toolbar = ToolbarPanel(self, uninstall=uninstall, standalone=True)
+        layout.addWidget(self.toolbar)
+        self.toolbar.update_list()
+        self.toolbar.finished.connect(self.accept)
+        self.resize(640, self.minimumSizeHint().height())
 
 
 class AboutBanner(QWidget):
@@ -452,7 +551,7 @@ class Tour(QDialog):
         layout.addWidget(self.pages, 1)
         intro = self.page(
             "Choose your simulators",
-            "Scan this PC for Microsoft Flight Simulator (2020), Microsoft Flight Simulator 2024 and X-Plane 11 or 12."
+            "Scan this PC for Microsoft Flight Simulator 2020, Microsoft Flight Simulator 2024 and X-Plane 11 or 12."
             if sys.platform == "win32"
             else "Scan this Mac for X-Plane 11 and 12 in Applications, Steam and your X-Plane installation records."
             if sys.platform == "darwin"
@@ -503,6 +602,11 @@ class Tour(QDialog):
             button("Use Pictures", lambda: self.destination.setText(str(config.suggested_output())))
         )
         folders.addLayout(status_row)
+        from .flight_ui import MODES as FLIGHT_MODES
+
+        self.grouping = combo(FLIGHT_MODES, cfg.grouping)
+        self.flight_setup = button("SimBrief and tail number…", self.configure_flights)
+        folders.addWidget(row(QLabel("Flight folders"), self.grouping, self.flight_setup))
         final = self.page(
             "Take your first shot",
             "Use your usual screenshot shortcut or the optional in-flight panel. Open Gallery to compare and edit shots. Your original files stay untouched.",
@@ -819,7 +923,7 @@ class Tour(QDialog):
         self.choice_note.setText(
             "Close the selected simulators before Finish. Only checked add-ons will be installed or updated."
             if self.install_requests()
-            else "You can install or remove managed add-ons later under Add-ons."
+            else "Manage the in-flight toolbar and plugins later in Settings → Toolbar."
             if selected
             else "No simulator selected. You can continue with Gallery only."
         )
@@ -851,10 +955,10 @@ class Tour(QDialog):
         text = "GeoShottr monitors these folders for new screenshots, then saves a copy with your aircraft’s location. Originals stay in place."
         direct = []
         if windows and self.cfg.shortcut and (self.cfg.direct or toolbar):
-            direct.append(f"{' / '.join(windows)} shortcut")
+            direct.append(f"{' and '.join(windows)} shortcut")
         if toolbar:
             direct.append(
-                "toolbar" if direct and toolbar == windows else f"{' / '.join(toolbar)} toolbar"
+                "toolbar" if direct and toolbar == windows else f"{' and '.join(toolbar)} toolbar"
             )
         if direct:
             verb = "save" if len(direct) > 1 else "saves"
@@ -954,6 +1058,27 @@ class Tour(QDialog):
             message = "GeoShottr creates the output folder when you finish setup."
         self.folder_status.setText(message)
 
+    def configure_flights(self):
+        from .flight_ui import FlightOptions
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Flight folders and SimBrief")
+        dialog.resize(550, 410)
+        layout = QVBoxLayout(dialog)
+        options = FlightOptions(self.cfg)
+        options.mode.setCurrentIndex(self.grouping.currentIndex())
+        layout.addWidget(options)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        layout.addWidget(buttons)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        if dialog.exec():
+            options.apply(self.cfg)
+            self.grouping.setCurrentIndex(options.mode.currentIndex())
+        dialog.deleteLater()
+
     def configuration(self):
         cfg = deepcopy(self.cfg)
         cfg.remember_outputs(self.cfg)
@@ -972,6 +1097,7 @@ class Tour(QDialog):
                     raise ValueError(f"Select an existing folder to monitor.\n{path}")
                 cfg.folders.append(values)
         cfg.dest = self.destination.text().strip() or str(config.suggested_output())
+        cfg.grouping = self.grouping.currentData()
         cfg.mode = self.mode.currentData()
         cfg.feet = self.feet.currentData()
         cfg.tour_done = True
@@ -1114,27 +1240,25 @@ class Preferences(QDialog):
         self.mode = combo(MODES, settings.mode)
         form.addRow("Simulator", self.sim)
         form.addRow("Format", self.mode)
-        msfs = " / ".join(SHORT[k] for k in settings.enabled if k.startswith("msfs"))
-        self.direct = check(
-            f"Enable window capture in {msfs or FAMILIES['msfs']} (automatic SDR / HDR)",
-            settings.direct,
-        )
+        self.direct = check("", settings.direct)
         self.key = QKeySequenceEdit(QKeySequence(settings.shortcut))
         self.key.setMaximumSequenceLength(1)
         if sys.platform == "win32":
             form.addRow(self.direct)
             form.addRow(QLabel("With Windows HDR on, PNG keeps HDR. JPEG and previews use SDR."))
-            keys = row(self.key, button("Clear", self.key.clear), button("Check", self.test_key))
-            self.direct.setEnabled(bool(msfs))
-            keys.setEnabled(bool(msfs))
-            form.addRow("Capture shortcut", keys)
+            self.keys = row(self.key, button("Clear", self.key.clear), button("Check", self.test_key))
+            self.update_capture_controls(settings)
+            form.addRow("Capture shortcut", self.keys)
         self.port = QSpinBox()
         self.port.setRange(1, 65535)
         self.port.setValue(settings.port)
         form.addRow("X-Plane UDP port", self.port)
         form.addRow(QLabel("Set X-Plane keys under Keyboard → Take Screenshot or GeoShottr."))
-        self.panel = check("Connect to enabled in-flight add-ons on this computer", settings.panel)
-        form.addRow(self.panel)
+        self.toolbar_changed = False
+        self.panel = check("Connect to installed toolbars and plugins", settings.panel)
+        self.toolbar = ToolbarPanel(connection=self.panel)
+        self.toolbar.changed.connect(self.toolbar_applied)
+        tabs.addTab(self.toolbar, "Toolbar")
         output = QWidget()
         tabs.addTab(output, "Metadata")
         meta = QFormLayout(output)
@@ -1209,6 +1333,10 @@ class Preferences(QDialog):
         form.addRow(hint)
         form.addRow(button("Run setup tour…", self.tour))
         self.updater = getattr(parent, "updater", None) or Updater(self)
+        from .flight_ui import FlightOptions
+
+        self.flight_options = FlightOptions(settings)
+        tabs.addTab(self.flight_options, "Flights")
         tabs.addTab(self.updates_tab(), "Updates")
         tabs.addTab(self.about_tab(), "About")
         self.save_preset = check("Save as my defaults", False)
@@ -1228,6 +1356,52 @@ class Preferences(QDialog):
         personal = row(self.load_preset, self.save_preset)
         layout.addWidget(row(personal, controls))
         tabs.currentChanged.connect(lambda i: personal.setVisible(tabs.tabText(i) != "About"))
+
+    def update_capture_controls(self, settings):
+        if sys.platform != "win32":
+            return
+        msfs = " and ".join(SHORT[k] for k in settings.enabled if k.startswith("msfs"))
+        self.direct.setText(
+            f"Enable window capture in {msfs or FAMILIES['msfs']} (automatic SDR / HDR)"
+        )
+        self.direct.setEnabled(bool(msfs))
+        self.keys.setEnabled(bool(msfs))
+
+    def toolbar_applied(self, changes):
+        # File actions are confirmed separately. Save only the matching connection
+        # changes now, keeping the user's other edits pending until Save.
+        draft = self.read_fields()
+        for item, remove in changes:
+            kind = item.kind
+            for cfg in (self.cfg, draft):
+                if remove:
+                    if kind in cfg.plugins:
+                        cfg.plugins.remove(kind)
+                    continue
+                if kind not in cfg.enabled:
+                    cfg.enabled.append(kind)
+                if kind not in cfg.plugins:
+                    cfg.plugins.append(kind)
+                cfg.roots[kind] = str(item.root)
+                if not cfg.allows(kind):
+                    cfg.sim = "auto"
+                cfg.panel = True
+                if item.xp:
+                    source = item.root / "Output"
+                    if not any(Path(f[0]) == source for f in cfg.folders):
+                        cfg.folders.append([str(source), kind, "*.png"])
+                else:
+                    cfg.direct = True
+        self.fill(draft)
+        try:
+            self.cfg.save()
+        except (OSError, ValueError) as exc:
+            self.toolbar.feedback.setText(
+                "Files changed. Check the connection settings and click Save."
+            )
+            QMessageBox.warning(self, "Check simulator settings", str(exc))
+        else:
+            self.toolbar_changed = True
 
     def updates_tab(self):
         page = QWidget()
@@ -1353,6 +1527,8 @@ class Preferences(QDialog):
         self.save_preset.setChecked(False)
 
     def fill(self, preset):
+        self.flight_options.fill(preset)
+        self.update_capture_controls(preset)
         self.sim.clear()
         for code, name in sim_options(preset).items():
             self.sim.addItem(name, code)
@@ -1430,6 +1606,7 @@ class Preferences(QDialog):
 
     def read_fields(self):
         cfg = deepcopy(self.cfg)
+        self.flight_options.apply(cfg)
         cfg.folders = [
             [
                 cast(QTableWidgetItem, self.table.item(i, 0)).text(),

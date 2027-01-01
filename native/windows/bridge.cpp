@@ -17,11 +17,14 @@
 #define API extern "C" __declspec(dllexport)
 namespace {
 HANDLE conn{};
-enum { Position=1, Sample, Start, Stop, Loaded, Down, Up, Group, Inputs, Running };
+enum { Position=1, Sample, Start, Stop, Loaded, Down, Up, Group, Inputs, Running, Aircraft, Identity };
 bool live=false, held=false, armed=false, triggered=false;
 bool failed=false,reset=false;
 struct Triple { double lat, lon, feet; };
 Triple sample;
+struct AircraftInfo { char tail[32],flight[32]; int ground; };
+AircraftInfo aircraft{};
+ULONGLONG updated=0;
 bool received=false;
 
 bool focused(HWND hwnd) {
@@ -43,11 +46,11 @@ void CALLBACK dispatch(SIMCONNECT_RECV* info,DWORD length,void*) {
     case SIMCONNECT_RECV_ID_SYSTEM_STATE:
         live=reinterpret_cast<SIMCONNECT_RECV_SYSTEM_STATE*>(info)->dwInteger!=0;break;
     case SIMCONNECT_RECV_ID_EVENT_FILENAME:
-        reset=true;received=false;triggered=false;break;
+        updated=0;reset=true;received=false;triggered=false;break;
     case SIMCONNECT_RECV_ID_EVENT: {
         auto event=reinterpret_cast<SIMCONNECT_RECV_EVENT*>(info)->uEventID;
         if(event==Start)live=true;
-        if(event==Stop){live=false;received=held=triggered=false;reset=true;}
+        if(event==Stop){updated=0;live=false;received=held=triggered=false;reset=true;}
         if(event==Down) {
             if(armed && live && !held && focused(GetForegroundWindow())) triggered=true;
             held=true;
@@ -57,6 +60,10 @@ void CALLBACK dispatch(SIMCONNECT_RECV* info,DWORD length,void*) {
     }
     case SIMCONNECT_RECV_ID_SIMOBJECT_DATA:{
         auto msg=reinterpret_cast<SIMCONNECT_RECV_SIMOBJECT_DATA*>(info);
+        if(live && msg->dwRequestID==Identity && msg->dwDefineCount==3 &&
+           reinterpret_cast<BYTE*>(&msg->dwData)+sizeof(aircraft)<=reinterpret_cast<BYTE*>(info)+length) {
+            memcpy(&aircraft,&msg->dwData,sizeof(aircraft));updated=GetTickCount64();
+        }
         if(live && msg->dwRequestID==Sample && msg->dwDefineCount==3 &&
            reinterpret_cast<BYTE*>(&msg->dwData)+sizeof(sample)<=reinterpret_cast<BYTE*>(info)+length) {
             memcpy(&sample,&msg->dwData,sizeof(sample));received=true;
@@ -66,7 +73,12 @@ void CALLBACK dispatch(SIMCONNECT_RECV* info,DWORD length,void*) {
     }
 }
 }
+API int gs_aircraft(AircraftInfo* out){
+    if(!updated || GetTickCount64()-updated>3000) return 0;
+    *out=aircraft; return 1;
+}
 API void gs_close(){
+    updated=0;
     if(conn) SimConnect_Close(conn);
     conn=nullptr;
     live=held=armed=triggered=failed=reset=received=false;
@@ -79,6 +91,11 @@ API int gs_open(const char* chord){
        FAILED(SimConnect_AddToDataDefinition(conn,Position,"PLANE ALTITUDE","feet"))){
         gs_close();return -1;
     }
+    // Optional identity must never interfere with the GPS stream.
+    if(SUCCEEDED(SimConnect_AddToDataDefinition(conn,Aircraft,"ATC ID","NULL",SIMCONNECT_DATATYPE_STRING32)) &&
+       SUCCEEDED(SimConnect_AddToDataDefinition(conn,Aircraft,"ATC FLIGHT NUMBER","NULL",SIMCONNECT_DATATYPE_STRING32)) &&
+       SUCCEEDED(SimConnect_AddToDataDefinition(conn,Aircraft,"SIM ON GROUND","Bool",SIMCONNECT_DATATYPE_INT32)))
+        SimConnect_RequestDataOnSimObject(conn,Identity,Aircraft,SIMCONNECT_OBJECT_ID_USER,SIMCONNECT_PERIOD_SECOND);
     SimConnect_SubscribeToSystemEvent(conn,Start,"SimStart");
     SimConnect_SubscribeToSystemEvent(conn,Stop,"SimStop");
     SimConnect_SubscribeToSystemEvent(conn,Loaded,"FlightLoaded");
@@ -133,6 +150,12 @@ static FrameKind displayMode(IDXGIFactory1* factory,HMONITOR monitor) {
         }
     }
 }
+API int gs_hdr_display(HWND hwnd) {
+    winrt::com_ptr<IDXGIFactory1> factory;
+    return IsWindow(hwnd) && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(factory.put()))) &&
+           displayMode(factory.get(), MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL))==HdrScRgb16;
+}
+
 API void gs_free(unsigned char* pixels){delete[] pixels;}
 API int gs_capture(unsigned char** dest,int* width,int* height,long long* stamp) {
     using namespace winrt;

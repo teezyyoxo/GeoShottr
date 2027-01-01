@@ -1,9 +1,34 @@
 import math
+import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from threading import Lock
+
+
+def coordinates(lat: float, lon: float, *, compact: bool = False) -> str:
+    precision, gap = (3, "  ") if compact else (5, "   ")
+    return (
+        f"{abs(lat):.{precision}f}° {'S' if lat < 0 else 'N'}{gap}"
+        f"{abs(lon):.{precision}f}° {'W' if lon < 0 else 'E'}"
+    )
+
+
+def altitude(metres: float, feet: bool) -> str:
+    value = metres / 0.3048 if feet else metres
+    return f"{value:,.0f} {'ft' if feet else 'm'}"
+
+
+def identifier(value: str, maximum: int = 20) -> str:
+    value = " ".join(value.partition("\0")[0].upper().split())
+    if value in ("NONE", "UNKNOWN", "N/A", "0", "NULL", "NIL") or len(value) > maximum:
+        return ""
+    return value if re.fullmatch("[A-Z0-9][A-Z0-9 -]*", value) else ""
+
+
+def aircraft(tail, flight):
+    return f"Tail {tail or 'unknown'}" + (f"   ·   Flight {flight}" if flight else "")
 
 
 @dataclass(frozen=True)
@@ -15,23 +40,26 @@ class Fix:
     at: float = field(default_factory=time.monotonic)
     utc: datetime = field(default_factory=lambda: datetime.now(UTC))
     edition: str = ""
+    tail: str = ""
+    flight: str = ""
+    on_ground: bool | None = None
+    leg: str = field(default="", compare=False)
 
     def __post_init__(self):
+        object.__setattr__(self, "tail", identifier(self.tail))
+        object.__setattr__(self, "flight", identifier(self.flight, 12))
         if not (-90 <= self.lat <= 90 and -180 <= self.lon <= 180 and abs(self.metres) < 1_000_000):
             raise ValueError("Invalid aircraft position")
 
     def display(self, feet=True):
-        alt = self.metres / 0.3048 if feet else self.metres
-        return (
-            f"{abs(self.lat):.5f}° {'S' if self.lat < 0 else 'N'}   {abs(self.lon):.5f}° {'W' if self.lon < 0 else 'E'}"
-            f"    {alt:,.0f} {'ft' if feet else 'm'}"
-        )
+        return f"{coordinates(self.lat, self.lon)}    {altitude(self.metres, feet)}"
 
 
 class Positions:
     """One short history per connection. A queued job owns its immutable fix."""
 
-    def __init__(self):
+    def __init__(self, observe=None):
+        self.observe = observe
         self.lock = Lock()
         self.history: dict[str, deque[Fix]] = {}
         self.sessions: dict[str, int] = {}
@@ -54,9 +82,12 @@ class Positions:
                 ):
                     history.clear()
                     self.sessions[fix.sim] = self.sessions.get(fix.sim, 0) + 1
+            if self.observe:
+                fix = self.observe(fix)
             history.append(fix)
             while history and history[0].at < fix.at - 30:
                 history.popleft()
+            return fix
 
     def nearest(self, sim, at=None):
         if at is None:

@@ -5,8 +5,17 @@ from dataclasses import replace
 from math import log1p
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QImage,
+    QKeySequence,
+    QPainter,
+    QPen,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -14,6 +23,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -22,16 +32,22 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QSpinBox,
+    QStackedWidget,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from . import config, hdr
-from .controls import text_style
+from .brush_ui import BrushCanvas
+from .controls import Segments, text_style
 from .develop import LOOKS, Edit, History, crop_image, import_lut, read_rgb, render
 from .dialogs import button, combo, row
+from .domain import altitude, coordinates
+from .film import STOCKS
 from .gallery import description, qimage
+from .retouch import toolbar
 
 
 def text(value, style="muted"):
@@ -72,7 +88,7 @@ class Histogram(QWidget):
             p.end()
 
 
-class Canvas(QWidget):
+class Canvas(BrushCanvas):
     def __init__(self):
         super().__init__()
         self.setMinimumSize(360, 250)
@@ -94,13 +110,7 @@ class Canvas(QWidget):
             p.end()
             return
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        size = self.image.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
-        self.area = area = QRectF(
-            (self.width() - size.width()) / 2,
-            (self.height() - size.height()) / 2,
-            size.width(),
-            size.height(),
-        )
+        self.area = area = self.display_rect(self.image)
         p.drawImage(area, self.image)
         if self.compare and not self.cropping and not self.before.isNull():
             x = area.left() + self.divider * area.width()
@@ -139,15 +149,20 @@ class Canvas(QWidget):
                 p.drawLine(QPointF(x, crop.top()), QPointF(x, crop.bottom()))
                 p.drawLine(QPointF(crop.left(), y), QPointF(crop.right(), y))
             p.restore()
+        self.draw_brush(p)
         p.end()
 
     def mousePressEvent(self, event):
+        if self.start_brush(event):
+            return
         if not self.area.contains(event.position()):
             return
         self.start = event.position()
         self.mouseMoveEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self.move_brush(event):
+            return
         a = self.area
         if a.isEmpty() or not a.contains(self.start):
             return
@@ -246,6 +261,7 @@ class Editor(QDialog):
         self.index = index
         self.exported = False
         self.changed: set[Path] = set()
+        self.native = None
         self.busy = False
         self.closed = False
         self.serial = 0
@@ -292,19 +308,28 @@ class Editor(QDialog):
         self.title = text("", "section")
         self.title.setWordWrap(True)
         self.meta = text("")
+        self.meta.setWordWrap(True)
         tools.addWidget(self.title)
         tools.addWidget(self.meta)
+        self.mode = Segments({"develop": "Develop", "film": "Film", "retouch": "Retouch"}, "develop")
+        tools.addWidget(self.mode)
         self.histogram = Histogram()
         tools.addWidget(self.histogram)
         self.look = QComboBox()
         self.look.addItems(list(LOOKS))
         self.look.activated.connect(self.apply_look)
-        tools.addWidget(row(self.look, button("Import LUT…", self.import_cube)))
+        self.look_row = row(self.look, button("Import LUT…", self.import_cube))
+        self.look.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.look.setMinimumContentsLength(9)
+        tools.addWidget(self.look_row)
         self.sliders = {}
         self.values = {}
-        tools.addWidget(self.slider("amount", "Intensity", 0, 100))
+        self.intensity = self.slider("amount", "Intensity", 0, 100)
+        tools.addWidget(self.intensity)
+        self.pages = QStackedWidget()
+        tools.addWidget(self.pages, 1)
         tabs = QTabWidget()
-        tools.addWidget(tabs, 1)
+        self.pages.addWidget(tabs)
         for title, fields in (
             (
                 "Light",
@@ -330,6 +355,8 @@ class Editor(QDialog):
                 "Effects",
                 [
                     ("fade", "Film fade", 0, 100),
+                    ("grain", "Grain", 0, 100),
+                    ("halation", "Halation", 0, 100),
                     ("clarity", "Clarity", 0, 100),
                     ("sharpen", "Sharpness", 0, 100),
                     ("vignette", "Vignette", 0, 100),
@@ -348,6 +375,9 @@ class Editor(QDialog):
             scroll.setObjectName("adjustments")
             scroll.setMinimumHeight(152)
             tabs.addTab(scroll, title)
+        self.pages.addWidget(self.film_panel())
+        self.pages.addWidget(self.brush_panel())
+        self.mode.currentIndexChanged.connect(self.switch_mode)
         self.ratio = combo(
             {
                 0.0: "Free crop",
@@ -385,6 +415,194 @@ class Editor(QDialog):
             QShortcut(QKeySequence(key), self, control.click)
         self.load(index)
 
+    def scroll_panel(self, widget):
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(widget)
+        scroll.setMinimumHeight(175)
+        scroll.setObjectName("adjustments")
+        return scroll
+
+    def film_panel(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(1, 3, 1, 3)
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        self.stocks = {}
+        for i, (name, stock) in enumerate(STOCKS.items()):
+            card = QToolButton()
+            card.setObjectName("stock")
+            card.setText(name)
+            card.setCheckable(True)
+            card.setIconSize(QSize(125, 72))
+            card.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            card.setToolTip(stock.description)
+            card.clicked.connect(lambda _, s=name: self.choose_stock(s))
+            grid.addWidget(card, i // 2, i % 2)
+            self.stocks[name] = card
+        box.addLayout(grid)
+        self.stock_note = text("")
+        self.stock_note.setWordWrap(True)
+        box.addWidget(self.stock_note)
+        box.addWidget(button("Clear look", lambda: self.choose_stock("Original")))
+        box.addStretch()
+        return self.scroll_panel(page)
+
+    def choose_stock(self, name):
+        self.apply(replace(self.history.current, look=name, lut=""))
+
+    def stock_previews(self):
+        # Use the active photo, including crop and cleanup, at swatch size.
+        e = self.history.current
+        key = (self.history.photo, e.crop, e.strokes)
+        if getattr(self, "swatches", None) == key:
+            return
+        self.swatches = key
+        photo = self.source.copy()
+        photo.thumbnail((330, 240))
+        base = render(photo, Edit(strokes=e.strokes, crop=e.crop))
+        for name, b in self.stocks.items():
+            pix = QPixmap.fromImage(qimage(render(base, Edit(look=name))))
+            pix = pix.scaled(
+                250,
+                144,
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            cut = pix.copy((pix.width() - 250) // 2, (pix.height() - 144) // 2, 250, 144)
+            cut.setDevicePixelRatio(2)
+            b.setIcon(QIcon(cut))
+
+    def brush_panel(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(2, 4, 3, 4)
+        box.setSpacing(9)
+        self.remove_handle = button("Remove MSFS toolbar handle", self.fix_toolbar)
+        self.remove_handle.setToolTip("Find the top-center line and arrow. Undo restores them.")
+        box.addWidget(self.remove_handle)
+        box.addSpacing(4)
+        self.brush = Segments({"heal": "Heal", "clone": "Clone", "erase": "Erase"}, "heal")
+        box.addWidget(self.brush)
+        self.brush.currentIndexChanged.connect(self.change_brush)
+        self.instruction = text("")
+        self.instruction.setWordWrap(True)
+        box.addWidget(self.instruction)
+        self.pick = button("Set source", self.pick_source)
+        box.addWidget(self.pick)
+        self.pick.hide()
+        self.canvas.sampled.connect(self.brush_hint)
+        self.canvas.painted.connect(self.stroke)
+        self.brush_sliders = {}
+        for key, title, low, high, initial, unit in (
+            ("diameter", "Brush size", 2, 512, 40, " px"),
+            ("feather", "Feather", 0, 100, 35, "%"),
+            ("opacity", "Opacity", 1, 100, 100, "%"),
+        ):
+            slide = QSlider(Qt.Orientation.Horizontal)
+            slide.setRange(low, high)
+            slide.setAccessibleName(title)
+            value = text("")
+            value.setAlignment(Qt.AlignmentFlag.AlignRight)
+            box.addWidget(row(text(title), value))
+            box.addWidget(slide)
+            self.brush_sliders[key] = slide
+            slide.valueChanged.connect(
+                lambda n, label=value, suffix=unit: label.setText(str(n) + suffix)
+            )
+            slide.valueChanged.connect(self.brush_settings)
+            slide.setValue(initial)
+        self.show_mask = button("Show mask", self.preview)
+        self.show_mask.setCheckable(True)
+        self.clear_strokes = button(
+            "Clear retouch", lambda: self.apply(replace(self.history.current, strokes=()))
+        )
+        box.addWidget(row(self.show_mask, self.clear_strokes))
+        self.fit_button = button("Fit", lambda: self.canvas.magnify(0))
+        self.actual = button("100%", lambda: self.canvas.magnify(1))
+        self.zoom_label = text("Zoom")
+        self.zoom_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.canvas.zoomed.connect(
+            lambda scale: self.zoom_label.setText(f"{scale:.0%}" if scale else "Zoom")
+        )
+        box.addWidget(row(self.zoom_label, self.fit_button, self.actual))
+        hint = text(
+            "Scroll to zoom. Right-drag to pan. Shift-click extends the last stroke in a straight line."
+        )
+        hint.setWordWrap(True)
+        box.addWidget(hint)
+        box.addStretch()
+        return self.scroll_panel(page)
+
+    def brush_settings(self):
+        if len(self.brush_sliders) < 3:
+            return
+        width = self.native.width if self.native is not None else 1
+        self.canvas.diameter = min(1, self.brush_sliders["diameter"].value() / width)
+        self.canvas.feather = self.brush_sliders["feather"].value()
+        self.canvas.opacity = self.brush_sliders["opacity"].value()
+        self.canvas.update()
+
+    def change_brush(self):
+        self.compare.setChecked(False)
+        self.original.setChecked(False)
+        self.canvas.cancel_brush()
+        self.preview()
+
+    def pick_source(self):
+        self.canvas.picking = True
+        self.brush_hint()
+
+    def brush_hint(self):
+        mode = self.brush.currentData()
+        self.pick.setVisible(mode == "clone")
+        self.instruction.setText(
+            {
+                "heal": "Paint over small distractions to blend in the surrounding colors.",
+                "clone": "Click a clean area to sample it, then paint over the distraction."
+                if not self.canvas.anchor or self.canvas.picking
+                else "Paint with the sampled pixels. Alt-click to pick a new source.",
+                "erase": "Brush away previous retouching to restore the underlying photo.",
+            }[mode]
+        )
+
+    def stroke(self, stroke):
+        e = self.history.current
+        self.apply(replace(e, strokes=e.strokes + (stroke,)))
+
+    def fix_toolbar(self):
+        if not self.native:
+            return
+        found = toolbar(self.native)
+        if not found:
+            self.instruction.setText(
+                "No clear toolbar handle found. Use Heal to brush over it manually."
+            )
+            return
+        self.compare.setChecked(False)
+        self.original.setChecked(False)
+        self.show_mask.setChecked(False)
+        self.canvas.cancel_brush()
+        self.stroke(found)
+
+    def switch_mode(self, index):
+        self.canvas.cancel_brush()
+        self.canvas.magnify(0)
+        self.canvas.cropping = False
+        self.original.setChecked(False)
+        self.compare.setChecked(False)
+        self.pages.setCurrentIndex(index)
+        self.histogram.setVisible(index == 0 and self.height() >= 710)
+        self.look_row.setVisible(index != 2)
+        self.intensity.setVisible(index != 2)
+        if index == 1:
+            self.stock_previews()
+        if index != 2:
+            self.native = None
+        self.preview()
+
     def shutdown(self):
         self.closed = True
         self.timer.stop()
@@ -393,7 +611,7 @@ class Editor(QDialog):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "histogram"):
-            self.histogram.setVisible(self.height() >= 710)
+            self.histogram.setVisible(self.height() >= 710 and self.mode.currentData() == "develop")
 
     def reject(self):
         if not self.busy:
@@ -437,12 +655,16 @@ class Editor(QDialog):
         try:
             history = History(self.paths[index])
             source = read_rgb(history.original, (1550, 1020))
-            place, meta = description(history.original)
+            size, location = description(history.original)
         except Exception as exc:
             QMessageBox.warning(self, "Cannot open photo", str(exc))
             if not hasattr(self, "history"):
                 raise ValueError("Photo unavailable") from exc
             return
+        self.canvas.cancel_brush()
+        self.canvas.magnify(0)
+        self.show_mask.setChecked(False)
+        self.native = None
         self.history = history
         self.source = source
         self.hdr_source = hdr.is_pq(history.original)
@@ -450,8 +672,11 @@ class Editor(QDialog):
         self.number.setText(f"{index + 1} / {len(self.paths)}")
         self.previous.setEnabled(index > 0)
         self.next.setEnabled(index + 1 < len(self.paths))
-        self.title.setText(place)
-        self.meta.setText(meta)
+        self.title.setText(location.place or history.original.stem)
+        if location.metres is not None:
+            size += "   ·   " + altitude(location.metres, self.cfg.feet)
+        coords = coordinates(*location.position) if location.position else "No GPS"
+        self.meta.setText("\n".join(filter(None, (coords, size, location.identity))))
         self.setWindowTitle(f"{history.photo.name} · GeoShottr")
         self.canvas.cropping = False
         self.canvas.image = qimage(source)
@@ -479,6 +704,23 @@ class Editor(QDialog):
         self.undo.setEnabled(self.history.cursor > 0)
         self.redo.setEnabled(self.history.cursor + 1 < len(self.history.edits))
         self.reset.setEnabled(e != Edit())
+        for name, b in self.stocks.items():
+            b.setChecked(name == e.look and not e.lut)
+        self.stock_note.setText(
+            STOCKS[e.look].description
+            if e.look in STOCKS
+            else "Choose a film profile. Add grain or halation under Develop → Effects."
+        )
+        if self.mode.currentData() == "film":
+            self.stock_previews()
+        self.clear_strokes.setEnabled(bool(e.strokes))
+        self.handle_removed = any(s.tool == "handle" for s in e.strokes)
+        self.remove_handle.setText(
+            "Toolbar handle removed" if self.handle_removed else "Remove MSFS toolbar handle"
+        )
+        if not e.strokes:
+            self.canvas.cancel_brush()
+            self.show_mask.setChecked(False)
         self.look.clear()
         self.look.addItems(list(LOOKS))
         if e.lut:
@@ -507,6 +749,7 @@ class Editor(QDialog):
 
     def step(self, direction):
         try:
+            self.canvas.cancel_brush()
             self.history.move(direction)
             self.changed.add(self.history.photo)
             self.canvas.cropping = False
@@ -593,20 +836,48 @@ class Editor(QDialog):
         e = self.controls() if not self.original.isChecked() else Edit()
         if self.canvas.cropping:
             e = replace(e, crop=Edit().crop)
+        brush = self.mode.currentData() == "retouch"
+        interactive = brush and not (
+            self.canvas.cropping
+            or self.canvas.compare
+            or self.original.isChecked()
+            or self.history.unavailable
+        )
+        if self.canvas.cropping or self.original.isChecked() or self.canvas.compare:
+            self.canvas.magnify(0)
+        full = self.native if brush else None
         source = self.source
+        original = self.history.original
         compare = self.canvas.compare
+        overlay = interactive and self.show_mask.isChecked()
+        if brush:
+            self.brush_hint()
+        # A pending crop or source change must finish rendering before accepting strokes.
+        ready = interactive and full is not None and self.canvas.crop_area == e.crop
+        self.canvas.brush_mode(self.brush.currentData() if ready else "", e.crop)
+        self.remove_handle.setEnabled(interactive and full is not None and not self.handle_removed)
+        self.actual.setEnabled(interactive and full is not None)
+        self.show_mask.setEnabled(interactive and bool(e.strokes))
+        self.pick.setEnabled(interactive)
 
         def preview_data():
-            result = render(source, e)
+            native = read_rgb(original) if brush and full is None else full
+            image = native if native is not None else source
+            result = render(image, e, overlay=overlay)
             return (
                 qimage(result),
-                qimage(crop_image(source, e.crop)) if compare else QImage(),
+                qimage(crop_image(image, e.crop)) if compare else QImage(),
                 result.histogram(),
+                native,
+                interactive,
+                e.crop,
             )
 
         self.preview_job = self.worker(preview_data, self.rendered, self.serial)
         h = self.history
         status = "Edits saved locally" if len(h.edits) > 1 else "Original preserved"
+        if brush and full is None:
+            status = "Loading full resolution…"
         if self.canvas.cropping:
             status = "Drag a rectangle on the photo, then click Apply."
         elif self.canvas.compare:
@@ -628,7 +899,20 @@ class Editor(QDialog):
         if isinstance(result, Exception):
             self.note.setText(f"Preview failed. {result}")
             return
-        self.canvas.image, self.canvas.before, self.histogram.bins = result
+        self.canvas.image, self.canvas.before, self.histogram.bins, self.native, interactive, crop = (
+            result
+        )
+        if interactive:
+            self.brush_sliders["diameter"].setMaximum(min(1024, self.native.width))
+            self.brush_settings()
+            self.canvas.brush_mode(self.brush.currentData(), crop)
+            self.remove_handle.setEnabled(not self.handle_removed)
+            self.actual.setEnabled(True)
+            self.brush_hint()
+        if self.note.text().startswith("Loading full resolution…"):
+            self.note.setText(
+                self.note.text().replace("Loading full resolution…", "Full resolution loaded", 1)
+            )
         self.histogram.update()
         self.canvas.update()
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import psutil
 
 TITLES = {
-    "msfs2020": "Microsoft Flight Simulator (2020)",
+    "msfs2020": "Microsoft Flight Simulator 2020",
     "msfs2024": "Microsoft Flight Simulator 2024",
     "xp11": "X-Plane 11",
     "xp12": "X-Plane 12",
@@ -17,7 +17,7 @@ SHORT = {
     "xp11": "X-Plane 11",
     "xp12": "X-Plane 12",
 }
-FAMILIES = {"msfs": "MSFS 2020 / 2024", "xp": "X-Plane 11 / 12"}
+FAMILIES = {"msfs": "Microsoft Flight Simulator", "xp": "X-Plane"}
 MSFS_PROCESSES = {"flightsimulator.exe": "msfs2020", "flightsimulator2024.exe": "msfs2024"}
 
 
@@ -55,10 +55,7 @@ def xp_edition(cfg, root):
 
 
 def running_xp(cfg):
-    # The RREF packet has no edition field. Associate the local executable
-    # with the root selected in setup. Legacy profiles allow either edition.
-    if not cfg.roots and cfg.allows("xp11") and cfg.allows("xp12"):
-        return "xp"
+    # Prefer the running executable and the installation selected in setup.
     roots = set()
     for p in psutil.process_iter(["name"], ad_value=""):
         if (p.info["name"] or "").lower() not in {"x-plane", "x-plane.exe", "x-plane-x86_64"}:
@@ -68,4 +65,7 @@ def running_xp(cfg):
         except (psutil.Error, OSError):
             continue
         roots.add(next((a.parent for a in exe.parents if a.suffix == ".app"), exe.parent))
+    # Older profiles can receive RREF without a registered installation.
+    if not roots and not cfg.roots and cfg.allows("xp11") and cfg.allows("xp12"):
+        return "xp"
     return xp_edition(cfg, next(iter(roots))) if len(roots) == 1 else ""

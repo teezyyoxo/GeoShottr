@@ -16,6 +16,7 @@ for name in ("app-256.png","hero.jpg","tray.svg","taskbar.svg","chevron.svg","ch
     data.append((str(root/"images"/name),"images"))
 data.append((str(root/"images/fonts"),"images/fonts"))
 data.append((str(root/"data/places.zip"),"data"))
+data.append((str(root/"data/airports.zip"),"data"))
 # Package simulator-owned code as data so the freezer cannot strip, re-sign
 # or resolve plugin symbols against the desktop application's libraries.
 payload = root/"build/payload"

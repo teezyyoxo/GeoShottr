@@ -1,5 +1,88 @@
 # Changelog
 
+## 2.1.0-dev1 · Flights and filmstrip
+
+### Build `uvd5b4`
+
+- Move simulator management into Settings → Toolbar. Review each simulator, version and destination before installing, updating, repairing or removing files.
+
+### Build `uyt5hm`
+
+- Spell out Microsoft Flight Simulator 2020 and 2024 in the status, tray and capture settings. Keep the dot and full status centered on one line by sizing the minimum window width for the selected font.
+
+### Build `du86bg`
+
+- Show the active simulator edition in the header and tray while connecting, ready or paused. Match the shortcut hint to the running simulator.
+
+### Build `hg3b8z`
+
+- Center the status dot and message between the GeoShottr title and the Pause button. Keep the button the same size when it switches to Resume.
+
+### Build `csssz4`
+
+- Center the status dot and message on the window as it resizes. Use compact button icons when space is tight.
+
+### Build `f8t3th`
+
+- Keep the simulator status beside the GeoShottr title with a compact gap between the indicator and its text.
+
+### Build `k8ypy7`
+
+- Reduce the filmstrip lettering another 30% and lower its opacity from 75% to 67.5%.
+
+### Build `z7dvty`
+
+- Label the Gallery action Group Flight to match its single flight folder output.
+
+### Build `f6uj5h`
+
+- Reduce the size of the Gallery film lettering by 15% and set it to 75% opacity.
+
+### Build `kwz8c5`
+
+- Use upright amber camera date-stamp lettering for GEOSHOTTR 35 and the Gallery frame numbers.
+
+### Build `5p2s6y`
+
+- Join both film bands directly to each thumbnail. Keep film frames and thumbnail cropping in the Gallery grid only.
+
+### Build `6m3gyg`
+
+- Bring the perforated bands closer to each photo with a 2 px gap and a thinner border, keeping each film frame separate.
+
+### Build `k8mfwg`
+
+- Separate both perforated bands from the photo and add vertical space between Gallery rows.
+
+### Build `592dhm`
+
+- Give each Gallery photo its own 35 mm frame with separate top and bottom perforations and a clear gap between photos.
+
+### Build `yeuup5`
+
+- Rebuild Gallery as a continuous filmstrip and add six film profiles, brush masks, local healing, cloning and MSFS toolbar handle removal.
+
+### Build `fttz59`
+
+- Add offline flight grouping, optional SimBrief sync, EXIF aircraft details and a filmstrip Gallery with complete altitude labels.
+- Choose automatic folders, manual review or no session tracking during setup and in Settings. Group older PNG and JPEG captures into dated route folders from Gallery.
+- Show the most recent SimBrief route on the desktop with connection status and refresh. Support unplanned GA flights, diversions, circuits and missing registrations.
+- Preserve location, original pixels and capture time when creating flight copies. Keep links to edited versions when a new flight folder gets its arrival code.
+
+## 2.0.0-dev2 · Gallery viewer
+
+### Build `r2mtj3`
+
+- Move Open folder and Edit photo to the Gallery header, free up the bottom of the grid and tighten coordinate spacing on the tiles.
+
+### Build `t6zr6v`
+
+- Show place, coordinates and altitude on Gallery tiles, in the viewer and in Edit. Respect Feet or Meters and recognize older GeoShottr JPEGs that stored feet.
+
+### Build `y9nzu9`
+
+- Double-click a Gallery photo to view the full-resolution file. Browse filtered shots with Left and Right, inspect pixels at 100%, and choose Edit when ready.
+
 ## 2.0.0-dev1 · First public preview
 
 ### Build `5kh828`

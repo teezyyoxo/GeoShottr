@@ -2,6 +2,10 @@
 
 ## 2.1.0-dev1 · Flights and filmstrip
 
+### Build `6zrm79`
+
+- Keep Pillow’s unused ImageMath components out of desktop packages and check for them during installer and release tests.
+
 ### Build `2fem75`
 
 - Save edits locally and keep recoverable drafts while browsing. On editor exit, offer to save, keep editing or restore the last saved edits only when changes remain.

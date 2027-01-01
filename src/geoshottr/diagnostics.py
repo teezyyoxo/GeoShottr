@@ -1,3 +1,4 @@
+import importlib.util
 import logging
 import os
 import platform
@@ -67,6 +68,11 @@ def start():
 
 
 def self_test(config=None):
+    if getattr(sys, "frozen", False):
+        # Check the actual bundle, including any native libraries added by hooks.
+        for module in ("PIL.ImageMath", "PIL._imagingmath"):
+            if importlib.util.find_spec(module) is not None:
+                raise RuntimeError(f"Unexpected Pillow module in desktop package: {module}")
     report = [f"GeoShottr {VERSION} · Build {BUILD_ID} · {platform.system()} {platform.machine()}"]
     with tempfile.TemporaryDirectory() as tmp:
         test = Path(tmp) / "diagnostic.png"

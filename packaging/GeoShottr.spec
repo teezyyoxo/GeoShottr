@@ -50,8 +50,11 @@ if sys.platform=="win32":
     opts["icon"]=str(root/"images/GeoShottr-2.ico")
     binaries.append((str(root/"build/native/bridge.dll"),"build/native"))
     data.append((str(root/"addons/msfs/controls.html"),"addons/msfs"))
+# GeoShottr never evaluates Pillow ImageMath expressions. Keep both the wrapper
+# and its native extension out of every desktop build (GHSA-rr9w-vmjp-9cg9).
 a=Analysis([str(root/"python-simconnect-version/main.py")],pathex=[str(root/"src")],
-   binaries=binaries,datas=data,hiddenimports=["PySide6.QtSvg"],excludes=["tkinter","numpy","pytest"])
+   binaries=binaries,datas=data,hiddenimports=["PySide6.QtSvg"],
+   excludes=["tkinter","numpy","pytest","PIL.ImageMath","PIL._imagingmath"])
 if sys.platform=="darwin":
     opts["codesign_identity"]=os.getenv("MAC_SIGN_IDENTITY") or None
 pyz=PYZ(a.pure)

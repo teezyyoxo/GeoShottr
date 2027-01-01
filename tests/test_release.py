@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import re
 import runpy
 import shutil
@@ -8,7 +9,17 @@ from pathlib import Path
 
 import pytest
 
+from geoshottr import diagnostics
+
 release = runpy.run_path(str(Path(__file__).parents[1] / "scripts/release.py"))
+
+
+@pytest.mark.parametrize("module", ["PIL.ImageMath", "PIL._imagingmath"])
+def test_packaged_self_test_rejects_imagemath(monkeypatch, module):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object() if name == module else None)
+    with pytest.raises(RuntimeError, match=re.escape(module)):
+        diagnostics.self_test()
 
 
 def test_version():

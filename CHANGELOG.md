@@ -2,6 +2,14 @@
 
 ## 2.1.0-dev1 · Flights and filmstrip
 
+### Build `2fem75`
+
+- Save edits locally and keep recoverable drafts while browsing. On editor exit, offer to save, keep editing or restore the last saved edits only when changes remain.
+
+### Build `gd7mj7`
+
+- Fit dropdowns to the selected text across the app, keep longer menu choices readable and align the setup and Settings controls.
+
 ### Build `uvd5b4`
 
 - Move simulator management into Settings → Toolbar. Review each simulator, version and destination before installing, updating, repairing or removing files.

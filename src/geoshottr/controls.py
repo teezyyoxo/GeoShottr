@@ -2,10 +2,19 @@
 
 from functools import lru_cache
 
-from PySide6.QtCore import QByteArray, Qt, Signal
+from PySide6.QtCore import QByteArray, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QFontDatabase, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QHBoxLayout,
+    QPushButton,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionComboBox,
+    QWidget,
+)
 
 from . import ROOT
 
@@ -75,6 +84,39 @@ def glyph(name, color="#8b9fb3", size=17):
     painter.end()
     pix.setDevicePixelRatio(2)
     return pix
+
+
+class Dropdown(QComboBox):
+    """Fit the closed field to the selection. Qt still measures all items for the popup."""
+
+    def __init__(self):
+        super().__init__()
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.currentTextChanged.connect(self.updateGeometry)
+
+    def sizeHint(self) -> QSize:
+        self.ensurePolished()
+        option = QStyleOptionComboBox()
+        super().initStyleOption(option)
+        text = option.fontMetrics.size(Qt.TextFlag.TextSingleLine, option.currentText)
+        return self.style().sizeFromContents(QStyle.ContentsType.CT_ComboBox, option, text, self)
+
+    def initStyleOption(self, option):
+        super().initStyleOption(option)
+        # Long folder and LUT names can exceed their panel. Only shorten the painted label.
+        field = self.style().subControlRect(
+            QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, self
+        )
+        option.currentText = option.fontMetrics.elidedText(
+            option.currentText, Qt.TextElideMode.ElideMiddle, max(0, field.width() - 1)
+        )
+
+    def minimumSizeHint(self) -> QSize:
+        return super().minimumSizeHint().boundedTo(self.sizeHint())
+
+    def widest_width(self) -> int:
+        """Reserve stable layout space when switching between short and long labels."""
+        return super().sizeHint().width()
 
 
 class Segments(QWidget):

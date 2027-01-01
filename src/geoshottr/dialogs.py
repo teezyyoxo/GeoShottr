@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
 from . import DISPLAY_VERSION as VERSION
 from . import ROOT, addons, config, startup
 from .build_info import BUILD_ID, REPOSITORY
-from .controls import glyph, text_style
+from .controls import Dropdown, glyph, text_style
 from .domain import Fix
 from .export import filename
 from .folderguide import FolderGuide
@@ -64,7 +64,7 @@ def button(text, slot, primary=False):
 
 
 def combo(options, key):
-    box = QComboBox()
+    box = Dropdown()
     for value, text in options.items():
         box.addItem(text, value)
     box.setCurrentIndex(box.findData(key))
@@ -288,7 +288,6 @@ class ToolbarPanel(QWidget):
                 "msfs2024" if sys.platform == "win32" else "xp12",
             )
             self.manual.setAccessibleName("Simulator to add manually")
-            self.manual.setMinimumWidth(145)
             manual = QHBoxLayout()
             manual.addWidget(QLabel("Add manually"))
             manual.addStretch()
@@ -560,6 +559,8 @@ class Tour(QDialog):
         self.scan_button = button("Scan for simulators", self.scan, True)
         self.scan_button.setIcon(QIcon(glyph("refresh", "#132337")))
         self.manual = QPushButton("Add manually")
+        self.manual.setObjectName("manualSim")
+        self.manual.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         menu = QMenu(self.manual)
         for kind in supported():
             menu.addAction(TITLES[kind], partial(self.add_manual, kind))
@@ -606,7 +607,13 @@ class Tour(QDialog):
 
         self.grouping = combo(FLIGHT_MODES, cfg.grouping)
         self.flight_setup = button("SimBrief and tail number…", self.configure_flights)
-        folders.addWidget(row(QLabel("Flight folders"), self.grouping, self.flight_setup))
+        grouping = QHBoxLayout()
+        grouping.setSpacing(12)
+        grouping.addWidget(QLabel("Flight folders"))
+        grouping.addWidget(self.grouping)
+        grouping.addStretch()
+        grouping.addWidget(self.flight_setup)
+        folders.addLayout(grouping)
         final = self.page(
             "Take your first shot",
             "Use your usual screenshot shortcut or the optional in-flight panel. Open Gallery to compare and edit shots. Your original files stay untouched.",
@@ -616,18 +623,15 @@ class Tour(QDialog):
         self.panels = (intro, folders, final)
         self.mode = combo(MODES, cfg.mode)
         self.feet = combo({True: "Feet", False: "Meters"}, cfg.feet)
-        if sys.platform == "win32":
-            choices = QHBoxLayout()
-            choices.setSpacing(12)
-            choices.addWidget(QLabel("File format"))
-            choices.addWidget(self.mode, 3)
-            choices.addSpacing(14)
-            choices.addWidget(QLabel("Altitude"))
-            choices.addWidget(self.feet, 2)
-            final.addLayout(choices)
-        else:
-            final.addWidget(row(QLabel("File format"), self.mode))
-            final.addWidget(row(QLabel("Altitude"), self.feet))
+        choices = QHBoxLayout()
+        choices.setSpacing(12)
+        choices.addWidget(QLabel("File format"))
+        choices.addWidget(self.mode)
+        choices.addSpacing(14)
+        choices.addWidget(QLabel("Altitude"))
+        choices.addWidget(self.feet)
+        choices.addStretch()
+        final.addLayout(choices)
         self.review = self.caption("")
         final.addWidget(self.review)
         self.access = self.caption("")
@@ -1205,7 +1209,6 @@ class Preferences(QDialog):
         self.table.setWordWrap(False)
         self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.table.setColumnWidth(1, 233)
         self.table.setColumnWidth(2, 205)
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -1235,6 +1238,7 @@ class Preferences(QDialog):
         capture = QWidget()
         tabs.addTab(capture, "Capture")
         form = QFormLayout(capture)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         form.setVerticalSpacing(12)
         self.sim = combo(sim_options(settings), settings.sim)
         self.mode = combo(MODES, settings.mode)
@@ -1284,6 +1288,7 @@ class Preferences(QDialog):
             meta.addRow(widget)
         meta.addRow(QLabel("Anyone with a tagged copy can read the simulated aircraft position."))
         form = QFormLayout(general)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         form.setVerticalSpacing(7)
         self.theme = combo(
             {i: i for i in ("System", "Light", "Dark", "Graphite", "Nordic", "Dusk", "Sand")},
@@ -1573,7 +1578,11 @@ class Preferences(QDialog):
         self.table.setRowHeight(i, 42)
         self.table.setItem(i, 0, QTableWidgetItem(path))
         choices = folder_options()
-        self.table.setCellWidget(i, 1, combo(choices, sim if sim in choices else "auto"))
+        selector = combo(choices, sim if sim in choices else "auto")
+        # A table fills the entire cell with its widget, regardless of its size policy.
+        if i == 0:
+            self.table.setColumnWidth(1, selector.widest_width() + 16)
+        self.table.setCellWidget(i, 1, row(selector))
         self.table.setItem(i, 2, QTableWidgetItem(pattern))
 
     def detect(self):
@@ -1610,7 +1619,7 @@ class Preferences(QDialog):
         cfg.folders = [
             [
                 cast(QTableWidgetItem, self.table.item(i, 0)).text(),
-                cast(QComboBox, self.table.cellWidget(i, 1)).currentData(),
+                cast(Dropdown, self.table.cellWidget(i, 1).findChild(Dropdown)).currentData(),
                 cast(QTableWidgetItem, self.table.item(i, 2)).text(),
             ]
             for i in range(self.table.rowCount())

@@ -72,6 +72,39 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _timeline(data, strokes):
+    history = []
+    for state in data["edits"]:
+        state["crop"] = tuple(state["crop"])
+        indices = state.pop("strokes", [])
+        if any(type(i) is not int or not 0 <= i < len(strokes) for i in indices):
+            raise ValueError
+        edit = Edit(**state, strokes=tuple(strokes[i] for i in indices))
+        left, top, right, bottom = edit.crop
+        if not (
+            0 <= left < right <= 1
+            and 0 <= top < bottom <= 1
+            and edit.look in LOOKS
+            and 0 <= edit.grain <= 100
+            and 0 <= edit.halation <= 100
+            and isinstance(edit.lut, str)
+            and all(
+                type(v) is int and -300 <= v <= 300
+                for k, v in state.items()
+                if k not in {"look", "lut", "crop"}
+            )
+        ):
+            raise ValueError
+        history.append(edit)
+    if (
+        type(data["cursor"]) is not int
+        or not 0 <= data["cursor"] < len(history)
+        or history[0] != Edit()
+    ):
+        raise ValueError
+    return history, data["cursor"]
+
+
 class History:
     """Each rendered version forks its own timeline, pointing at the same untouched source."""
 
@@ -84,6 +117,7 @@ class History:
         self.fingerprint = ""
         self.unavailable = False
         self.private = False
+        self._saved: tuple[list[Edit], int] | None = None
         if self.file.exists():
             try:
                 data = json.loads(self.file.read_text("utf8"))
@@ -101,39 +135,13 @@ class History:
                 if digest(master) != data["sha256"]:
                     self.unavailable = True
                     return
-                history = []
                 strokes = [Stroke.load(s) for s in data.get("brushes", [])]
-                for state in data["edits"]:
-                    state["crop"] = tuple(state["crop"])
-                    indices = state.pop("strokes", [])
-                    if any(type(i) is not int or not 0 <= i < len(strokes) for i in indices):
-                        raise ValueError
-                    edit = Edit(**state, strokes=tuple(strokes[i] for i in indices))
-                    left, top, right, bottom = edit.crop
-                    if not (
-                        0 <= left < right <= 1
-                        and 0 <= top < bottom <= 1
-                        and edit.look in LOOKS
-                        and 0 <= edit.grain <= 100
-                        and 0 <= edit.halation <= 100
-                        and isinstance(edit.lut, str)
-                        and all(
-                            type(v) is int and -300 <= v <= 300
-                            for k, v in state.items()
-                            if k not in {"look", "lut", "crop"}
-                        )
-                    ):
-                        raise ValueError
-                    history.append(edit)
-                if (
-                    type(data["cursor"]) is not int
-                    or not 0 <= data["cursor"] < len(history)
-                    or history[0] != Edit()
-                ):
-                    raise ValueError
+                edits, cursor = _timeline(data, strokes)
+                if "saved" in data:
+                    self._saved = _timeline(data["saved"], strokes)
                 self.original = master
-                self.edits = history
-                self.cursor = data["cursor"]
+                self.edits = edits
+                self.cursor = cursor
                 self.fingerprint = data["sha256"]
                 self.private = data.get("private", False)
             except (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError):
@@ -151,7 +159,27 @@ class History:
         data["master"] = path.resolve() == self.photo
         config.atomic(self.file, data)
 
-    def save(self, version=None, private=False):
+    def begin_editing(self):
+        # Edits are immutable and changes replace the list. Keep the entire saved
+        # branch, even when a new edit after Undo replaces its redo steps.
+        if self._saved is None:
+            self._saved = self.edits, self.cursor
+
+    @property
+    def dirty(self):
+        return self.differs_from_saved(self.current)
+
+    def differs_from_saved(self, edit):
+        if self._saved is None:
+            return False
+        edits, cursor = self._saved
+        return edit != edits[cursor]
+
+    def discard(self):
+        if self._saved is not None and self.dirty:
+            self.commit(*self._saved)
+
+    def save(self, version=None, private=False, *, draft=False):
         if self.unavailable:
             raise ValueError(
                 "The original or its edit history is unavailable. Reconnect the original folder."
@@ -162,24 +190,31 @@ class History:
         history = self.edits[: self.cursor + 1] if version else self.edits
         # Keep long brush paths once, even when the next hundred steps reuse them.
         ids: dict[Stroke, int] = {}
-        states = []
-        for edit in history:
-            state = {f.name: getattr(edit, f.name) for f in fields(Edit) if f.name != "strokes"}
-            if edit.strokes:
-                state["strokes"] = [ids.setdefault(s, len(ids)) for s in edit.strokes]
-            states.append(state)
-        config.atomic(
-            target,
-            {
-                "source": str(self.original),
-                "master": not version and self.photo == self.original,
-                "sha256": self.fingerprint,
-                "private": private if version else self.private,
-                "brushes": [asdict(s) for s in ids],
-                "edits": states,
-                "cursor": self.cursor,
-            },
-        )
+
+        def timeline(edits, cursor):
+            states = []
+            for edit in edits:
+                state = {f.name: getattr(edit, f.name) for f in fields(Edit) if f.name != "strokes"}
+                if edit.strokes:
+                    state["strokes"] = [ids.setdefault(s, len(ids)) for s in edit.strokes]
+                states.append(state)
+            return {"edits": states, "cursor": cursor}
+
+        data = {
+            "source": str(self.original),
+            "master": not version and self.photo == self.original,
+            "sha256": self.fingerprint,
+            "private": private if version else self.private,
+            **timeline(history, self.cursor),
+        }
+        # One atomic write protects both the recovered draft and its save point.
+        # An export starts its own timeline, never inheriting the parent's draft.
+        if draft and self.dirty and self._saved is not None:
+            data["saved"] = timeline(*self._saved)
+        data["brushes"] = [asdict(s) for s in ids]
+        config.atomic(target, data)
+        if not draft and not version and self._saved is not None:
+            self._saved = self.edits, self.cursor
 
     def change(self, edit):
         if self.current == edit:
@@ -196,7 +231,7 @@ class History:
         old = self.edits, self.cursor
         self.edits, self.cursor = edits, cursor
         try:
-            self.save()
+            self.save(draft=True)
         except Exception:
             self.edits, self.cursor = old
             raise

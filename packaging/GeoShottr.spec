@@ -12,7 +12,7 @@ if os.getenv("GITHUB_REF") == "refs/tags/v" + version:
     marker=root/"build/release-version.txt"
     marker.write_text(version,encoding="ascii")
     data.append((str(marker),"."))
-for name in ("app-256.png","hero.jpg","tray.svg","taskbar.svg","chevron.svg","check.svg"):
+for name in ("app-256.png","hero.jpg","tray.svg","taskbar.svg","chevron.svg","chevron-up.svg","check.svg"):
     data.append((str(root/"images"/name),"images"))
 data.append((str(root/"images/fonts"),"images/fonts"))
 data.append((str(root/"data/places.zip"),"data"))

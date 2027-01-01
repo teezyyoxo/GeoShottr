@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .controls import glyph, text_style
+from .controls import Dropdown, glyph, text_style
 from .develop import Edit, History, read_rgb, recipe_path, render
 from .dialogs import button
 from .domain import aircraft, altitude, coordinates
@@ -137,8 +137,10 @@ def load_tile(path):
         h = History(path)
         if h.unavailable:
             badge = "Offline"
-        elif h.current != Edit() or h.original != h.photo:
+        elif h.dirty or h.current != Edit() or h.original != h.photo:
             badge = "Version" if h.original != h.photo else "Edited"
+            if h.dirty:
+                badge = "Draft"
             try:
                 im = render(read_rgb(h.original, (600, 400)), h.current)
             except (ValueError, OSError):
@@ -198,9 +200,12 @@ class Gallery(QDialog):
         self.search.setFocus()
         self.search.textChanged.connect(self.filter)
         filters.addWidget(self.search, 1)
-        self.folder = QComboBox()
+        self.folder = Dropdown()
         self.folder.setMaximumWidth(190)
-        self.folder.setMinimumWidth(124)
+        self.folder.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.folder.setMinimumContentsLength(5)
         self.folder.addItem("All folders", None)
         for path in cfg.gallery_paths():
             if path.is_dir() or str(path) == cfg.dest:

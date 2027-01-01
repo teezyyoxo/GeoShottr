@@ -140,8 +140,15 @@ def theme(cfg):
         QPushButton:focus,QComboBox:focus,QLineEdit:focus {{border:1px solid #d08238;}}
         QPushButton#primary,QWidget#aside QPushButton#primary {{background:#ffb468;color:#10233a;}}
         QPushButton#primary:hover,QWidget#aside QPushButton#primary:hover {{background:#ffc88a;}}
-        QComboBox::drop-down {{border:0;width:30px;}}
-        QComboBox::down-arrow {{image:url("{(ROOT / "images/chevron.svg").as_posix()}");width:12px;height:8px;}}
+        QComboBox,QWidget#aside QComboBox {{padding-right:0px;}}
+        QComboBox::drop-down {{border:0;width:28px;}}
+        QPushButton#manualSim {{padding-right:23px;}}
+        QPushButton#manualSim::menu-indicator {{subcontrol-position:right center;subcontrol-origin:padding;right:7px;}}
+        QComboBox::down-arrow,QPushButton#manualSim::menu-indicator {{
+            image:url("{(ROOT / "images/chevron.svg").as_posix()}");width:12px;height:8px;}}
+        QSpinBox::up-button,QSpinBox::down-button {{width:22px;border:0;}}
+        QSpinBox::up-arrow {{image:url("{(ROOT / "images/chevron-up.svg").as_posix()}");width:10px;height:6px;}}
+        QSpinBox::down-arrow {{image:url("{(ROOT / "images/chevron.svg").as_posix()}");width:10px;height:6px;}}
         QScrollArea, QTableWidget, QTabWidget::pane {{border:1px solid {edge};border-radius:6px;}}
         QToolButton#stock {{color:{ink};background:{wash};border:1px solid {edge};border-radius:5px;padding:5px;font-size:13px;}}
         QToolButton#stock:hover {{background:{hover};}}
@@ -546,7 +553,7 @@ class Window(QMainWindow):
         )
         self.ensurePolished()
         margins = self.aside.contentsMargins()
-        content_width = max(236, self.sim.sizeHint().width())
+        content_width = max(236, self.sim.widest_width())
         self.capture_panel.setFixedWidth(content_width + margins.left() + margins.right())
         self.output.setText(
             self.output.fontMetrics().elidedText(
@@ -827,6 +834,7 @@ class Window(QMainWindow):
             field.blockSignals(True)
             field.setCurrentIndex(field.findData(value))
             field.blockSignals(False)
+        self.sim.updateGeometry()  # The blocked selection signal normally resizes the dropdown.
 
     def preferences(self):
         dialog = Preferences(self.cfg, self)

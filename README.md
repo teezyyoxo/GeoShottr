@@ -31,7 +31,7 @@ Prefer a photo library that reads GPS from JPEGs? Choose **PNG + JPG** to keep t
 
 **In 2.1**, try six film looks on your own photo or use **Retouch → Remove MSFS toolbar handle** to clean up the top of the frame. The [brush tools](docs/GUIDE.md#film-and-retouching-in-21) work offline.
 
-Crop the frame, bring up cockpit shadows or try a film fade. Drag **Compare** across the photo to see the difference. Export a PNG, JPEG or WebP with your choice of size and location data. Edits save locally and your original stays untouched.
+Crop the frame, bring up cockpit shadows or try a film fade. Drag **Compare** across the photo to see the difference. **Save edits** keeps your adjustments locally. **Export** creates a PNG, JPEG or WebP with your choice of size and location data. Your original stays untouched.
 
 Use **Back to GeoShottr** or press **Esc** in Gallery to return to the main window.
 
@@ -79,7 +79,7 @@ In **Settings**, check **Save as my defaults** and click **Save**. Use **Load my
 
 **Can I undo edits after restarting?**
 
-Yes. Reopen the photo or an exported version in Gallery. **Original** previews the source. **Revert to original** resets the edit and you can undo that too. Keep the original file and your GeoShottr profile. [More about versions and backups](docs/GUIDE.md#gallery-and-editing).
+Yes. **Original** previews the source. **Revert to original** resets the edit and you can undo that too. If you leave the editor with unsaved work, you can save it, keep editing or discard changes back to your last save. Keep the original file and your GeoShottr profile. [More about versions and backups](docs/GUIDE.md#gallery-and-editing).
 
 **Where can I change folders, appearance and updates?**
 

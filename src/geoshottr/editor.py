@@ -5,6 +5,7 @@ from dataclasses import replace
 from math import log1p
 from pathlib import Path
 
+from PIL import Image
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
@@ -41,7 +42,7 @@ from PySide6.QtWidgets import (
 
 from . import config, hdr
 from .brush_ui import BrushCanvas
-from .controls import Segments, text_style
+from .controls import Dropdown, Segments, text_style
 from .develop import LOOKS, Edit, History, crop_image, import_lut, read_rgb, render
 from .dialogs import button, combo, row
 from .domain import altitude, coordinates
@@ -89,6 +90,8 @@ class Histogram(QWidget):
 
 
 class Canvas(BrushCanvas):
+    crop_changed = Signal()
+
     def __init__(self):
         super().__init__()
         self.setMinimumSize(360, 250)
@@ -180,6 +183,7 @@ class Canvas(BrushCanvas):
                 dx / a.width(),
                 dy / a.height(),
             ).normalized()
+            self.crop_changed.emit()
         elif self.compare:
             self.divider = (x - a.left()) / a.width()
         self.update()
@@ -191,6 +195,7 @@ class ExportOptions(QDialog):
         self.setWindowTitle("Export a copy")
         self.setMinimumWidth(530)
         form = QFormLayout(self)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         form.setVerticalSpacing(14)
         self.folder = QLineEdit(str(dest))
         form.addRow("Folder", row(self.folder, button("Browse…", self.choose)))
@@ -247,9 +252,75 @@ class ExportOptions(QDialog):
             self.folder.setText(folder)
 
 
+class DiscardChanges(QDialog):
+    DISCARD = 2
+
+    def __init__(self, parent, photos):
+        super().__init__(parent)
+        self.setWindowTitle("Unsaved edits · GeoShottr")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(12)
+        layout.addWidget(text("Discard changes?", "title"))
+        details = QHBoxLayout()
+        details.setSpacing(14)
+        if photos == [parent.history.photo]:
+            thumb = QLabel()
+            thumb.setPixmap(
+                QPixmap.fromImage(
+                    parent.canvas.image.scaled(
+                        88,
+                        66,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+            )
+            details.addWidget(thumb)
+        description = QVBoxLayout()
+        multiple = len(photos) > 1
+        if multiple:
+            description.addWidget(text(f"{len(photos)} photos with unsaved edits", "section"))
+        for photo in photos[:3]:
+            name = text("", "muted" if multiple else "section")
+            name.setText(name.fontMetrics().elidedText(photo.name, Qt.TextElideMode.ElideMiddle, 300))
+            name.setToolTip(str(photo))
+            description.addWidget(name)
+        if len(photos) > 3:
+            description.addWidget(text(f"and {len(photos) - 3} more"))
+        message = text(
+            "Discarding restores each photo’s last saved edit. Originals and exports stay untouched."
+            if multiple
+            else "Discarding restores the last saved edit. Your original and exported copies stay untouched."
+        )
+        message.setWordWrap(True)
+        description.addWidget(message)
+        details.addLayout(description, 1)
+        layout.addLayout(details)
+        actions = QHBoxLayout()
+        self.discard = button("Discard changes", lambda: self.done(self.DISCARD))
+        self.discard.setObjectName("remove")
+        self.discard.setAutoDefault(False)
+        actions.addWidget(self.discard)
+        actions.addStretch()
+        self.keep = button("Keep editing", self.reject)
+        self.keep.setDefault(True)
+        self.keep.setFocus()
+        actions.addWidget(self.keep)
+        self.save = button("Save all edits" if multiple else "Save edits", self.accept, True)
+        self.save.setAutoDefault(False)
+        actions.addWidget(self.save)
+        layout.addSpacing(4)
+        layout.addLayout(actions)
+        self.setMinimumWidth(462)
+        self.adjustSize()
+
+
 class Editor(QDialog):
     rendered = Signal(int, object)
     saved = Signal(object)
+    history: History
+    source: Image.Image
 
     def __init__(self, paths, index, cfg, parent=None):
         super().__init__(parent)
@@ -261,6 +332,7 @@ class Editor(QDialog):
         self.index = index
         self.exported = False
         self.changed: set[Path] = set()
+        self.drafts: dict[Path, History] = {}
         self.native = None
         self.busy = False
         self.closed = False
@@ -289,15 +361,27 @@ class Editor(QDialog):
         header.addWidget(self.reconnect)
         self.original.setCheckable(True)
         self.original.setToolTip("View the untouched original without changing your edits")
+        self.save_button = button("Save edits", self.save_edits)
+        self.save_button.setToolTip(
+            "Save adjustments and undo history locally without exporting a copy"
+        )
         self.export_button = button("Export…", self.export, True)
         for w in [self.back, self.previous, self.number, self.next]:
             header.addWidget(w)
         header.addStretch()
-        for w in [self.undo, self.redo, self.original, self.compare, self.export_button]:
+        for w in [
+            self.undo,
+            self.redo,
+            self.original,
+            self.compare,
+            self.save_button,
+            self.export_button,
+        ]:
             header.addWidget(w)
         body = QHBoxLayout()
         layout.addLayout(body, 1)
         self.canvas = Canvas()
+        self.canvas.crop_changed.connect(self.update_save_state)
         body.addWidget(self.canvas, 1)
         self.side = QWidget()
         self.side.setFixedWidth(307)
@@ -315,7 +399,7 @@ class Editor(QDialog):
         tools.addWidget(self.mode)
         self.histogram = Histogram()
         tools.addWidget(self.histogram)
-        self.look = QComboBox()
+        self.look = Dropdown()
         self.look.addItems(list(LOOKS))
         self.look.activated.connect(self.apply_look)
         self.look_row = row(self.look, button("Import LUT…", self.import_cube))
@@ -394,7 +478,7 @@ class Editor(QDialog):
         self.crop = button("Crop", self.toggle_crop)
         self.clear_crop = button("Clear", self.remove_crop)
         tools.addWidget(row(self.ratio, self.crop, self.clear_crop))
-        self.reset = button("Revert to original", lambda: self.apply(Edit()))
+        self.reset = button("Revert to original", self.revert)
         tools.addWidget(self.reset)
         self.note = text("")
         self.note.setWordWrap(True)
@@ -408,6 +492,7 @@ class Editor(QDialog):
             ("Ctrl+Z", self.undo),
             ("Ctrl+Shift+Z", self.redo),
             ("Ctrl+Y", self.redo),
+            ("Ctrl+S", self.save_button),
             ("Ctrl+E", self.export_button),
             ("Ctrl+Left", self.previous),
             ("Ctrl+Right", self.next),
@@ -613,9 +698,90 @@ class Editor(QDialog):
         if hasattr(self, "histogram"):
             self.histogram.setVisible(self.height() >= 710 and self.mode.currentData() == "develop")
 
-    def reject(self):
-        if not self.busy:
-            super().reject()
+    def pending_crop(self):
+        b = self.canvas.box
+        if self.canvas.cropping and b.width() > 0.005 and b.height() > 0.005:
+            return b.left(), b.top(), min(1.0, b.right()), min(1.0, b.bottom())
+        return None
+
+    def pending_edit(self):
+        # Other slider changes have already reached history. Previewing a photo
+        # must never clamp an older recipe to today's control ranges.
+        edit = self.history.current
+        for key, slider in self.sliders.items():
+            if slider.isSliderDown():
+                edit = replace(edit, **{key: slider.value()})
+        if crop := self.pending_crop():
+            return replace(edit, crop=crop)
+        return edit
+
+    def unsaved(self):
+        return not self.history.unavailable and self.history.differs_from_saved(self.pending_edit())
+
+    def update_save_state(self):
+        self.save_button.setEnabled(self.unsaved())
+        self.setWindowModified(self.save_button.isEnabled() or bool(self.drafts))
+
+    def save_current(self):
+        self.history.change(self.pending_edit())
+        self.history.save()
+        self.changed.add(self.history.photo)
+
+    def save_edits(self):
+        if self.busy or self.history.unavailable:
+            return False
+        try:
+            self.save_current()
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Could not save edits", str(error))
+            return False
+        self.canvas.cropping = False
+        self.sync()
+        return True
+
+    def confirm_leave(self):
+        if self.busy:
+            return False
+        photos = list(self.drafts)
+        if self.unsaved():
+            photos.append(self.history.photo)
+        elif self.history.dirty:
+            # A pending crop or slider can already match the saved version.
+            if not self.save_edits():
+                return False
+        if not photos:
+            return True
+        dialog = DiscardChanges(self, photos)
+        choice = dialog.exec()
+        dialog.deleteLater()
+        if choice not in (QDialog.DialogCode.Accepted, DiscardChanges.DISCARD):
+            return False
+        for path in photos:
+            history = self.drafts.get(path, self.history)
+            try:
+                if choice == DiscardChanges.DISCARD:
+                    history.discard()
+                elif history is self.history:
+                    self.save_current()
+                else:
+                    history.save()
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "Could not update edits", f"{path.name}\n{error}")
+                return False
+            self.drafts.pop(path, None)
+            self.changed.add(path)
+        return True
+
+    def done(self, result):
+        # Gallery, Escape and the title-bar close button all finish through QDialog.done.
+        if self.confirm_leave():
+            super().done(result)
+
+    def revert(self):
+        self.canvas.cropping = False
+        self.compare.setChecked(False)
+        self.canvas.cancel_brush()
+        self.apply(Edit())
 
     def slider(self, key, title, low, high):
         group = QWidget()
@@ -652,8 +818,16 @@ class Editor(QDialog):
     def load(self, index):
         if self.busy or not 0 <= index < len(self.paths):
             return
+        # Switching photos never prompts. Keep only edit recipes, not the image buffers.
+        if hasattr(self, "history") and not self.history.unavailable:
+            try:
+                self.history.change(self.pending_edit())
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "Could not keep draft", str(error))
+                return
         try:
             history = History(self.paths[index])
+            history.begin_editing()
             source = read_rgb(history.original, (1550, 1020))
             size, location = description(history.original)
         except Exception as exc:
@@ -665,7 +839,11 @@ class Editor(QDialog):
         self.canvas.magnify(0)
         self.show_mask.setChecked(False)
         self.native = None
+        if hasattr(self, "history") and self.history.dirty:
+            self.drafts[self.history.photo] = self.history
         self.history = history
+        if not history.unavailable:
+            self.drafts.pop(history.photo, None)
         self.source = source
         self.hdr_source = hdr.is_pq(history.original)
         self.index = index
@@ -677,13 +855,14 @@ class Editor(QDialog):
             size += "   ·   " + altitude(location.metres, self.cfg.feet)
         coords = coordinates(*location.position) if location.position else "No GPS"
         self.meta.setText("\n".join(filter(None, (coords, size, location.identity))))
-        self.setWindowTitle(f"{history.photo.name} · GeoShottr")
+        self.setWindowTitle(f"{history.photo.name}[*] · GeoShottr")
         self.canvas.cropping = False
         self.canvas.image = qimage(source)
         self.canvas.before = self.canvas.image
         self.canvas.update()
         self.side.setEnabled(not history.unavailable)
         self.reconnect.setVisible(history.unavailable)
+        self.original.setEnabled(not history.unavailable)
         self.export_button.setEnabled(not history.unavailable)
         self.sync()
 
@@ -783,6 +962,7 @@ class Editor(QDialog):
         self.canvas.ratio = self.ratio.currentData()
         if self.canvas.cropping:
             self.canvas.box = QRectF()
+            self.update_save_state()
             self.canvas.update()
 
     def remove_crop(self):
@@ -793,15 +973,10 @@ class Editor(QDialog):
         self.compare.setChecked(False)
         self.original.setChecked(False)
         if self.canvas.cropping:
-            b = self.canvas.box
+            crop = self.pending_crop()
             self.canvas.cropping = False
-            if b.width() > 0.005 and b.height() > 0.005:
-                self.apply(
-                    replace(
-                        self.history.current,
-                        crop=(b.left(), b.top(), min(1.0, b.right()), min(1.0, b.bottom())),
-                    )
-                )
+            if crop:
+                self.apply(replace(self.history.current, crop=crop))
                 return
         else:
             self.canvas.cropping = True
@@ -821,6 +996,7 @@ class Editor(QDialog):
 
     def preview(self):
         self.timer.stop()
+        self.update_save_state()
         self.serial += 1
         if self.preview_job:
             self.preview_job.cancel()
@@ -876,6 +1052,8 @@ class Editor(QDialog):
         self.preview_job = self.worker(preview_data, self.rendered, self.serial)
         h = self.history
         status = "Edits saved locally" if len(h.edits) > 1 else "Original preserved"
+        if self.unsaved():
+            status = "Unsaved edits"
         if brush and full is None:
             status = "Loading full resolution…"
         if self.canvas.cropping:
@@ -886,6 +1064,9 @@ class Editor(QDialog):
             status = "Viewing original"
         if h.unavailable:
             status = "Original or edit history unavailable. This version is read-only."
+        if self.drafts:
+            count = len(self.drafts)
+            status += f"    ·    Unsaved edits on {count} other photo{'s' if count != 1 else ''}"
         source_label = "Original" if h.photo == h.original else "Version of"
         self.note.setText(
             f"{status}    ·    {source_label} {h.original.name}"
@@ -941,6 +1122,7 @@ class Editor(QDialog):
             options.gps.isChecked(),
         )
         self.busy = True
+        self.exporting_edits = options.kind.currentData() != "Original"
         self.setEnabled(False)
         self.note.setText("Exporting full-resolution copy…")
         self.worker(lambda: self.history.export(*args), self.saved)
@@ -952,4 +1134,8 @@ class Editor(QDialog):
             self.note.setText(f"Export failed. {result}")
             return
         self.exported = True
+        if self.exporting_edits and self.history.dirty:
+            if not self.save_edits():
+                self.note.setText(f"Exported copy. Local edits still unsaved.    ·    {result}")
+                return
         self.note.setText(f"Saved   ·   {result}")

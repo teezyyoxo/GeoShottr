@@ -4,14 +4,94 @@ import sys
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PySide6.QtGui import QFont, QFontInfo
-from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton, QTabWidget, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QLabel,
+    QPushButton,
+    QStyle,
+    QStyleOptionComboBox,
+    QTabWidget,
+    QWidget,
+)
 
 from geoshottr import addons, config
 from geoshottr.app import Preferences, QApplication, Setup, Window, theme
 from geoshottr.build_info import BUILD_ID, REPOSITORY
+from geoshottr.controls import Dropdown
 from geoshottr.dialogs import AddonPath, ToolbarConfirmation
 from geoshottr.domain import Fix
 from geoshottr.folderguide import FolderGuide
+
+
+def test_dropdown_spacing_follows_selection(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    kinds = ["msfs2024", "msfs2020", "xp11", "xp12"]
+    monkeypatch.setattr("geoshottr.dialogs.supported", lambda: kinds)
+    monkeypatch.setattr(addons, "discover", lambda: [])
+    cfg = config.Settings(enabled=kinds, folders=[[str(tmp_path), "auto", "*.png"]])
+    theme(cfg)
+    prefs = Preferences(cfg)
+    tabs = prefs.findChild(QTabWidget)
+    manual = prefs.toolbar.manual
+
+    def check(box):
+        app.processEvents()
+        option = QStyleOptionComboBox()
+        box.initStyleOption(option)
+        assert option.currentText == box.currentText()
+        control = QStyle.ComplexControl.CC_ComboBox
+        rect = box.style().subControlRect
+        field = rect(control, option, QStyle.SubControl.SC_ComboBoxEditField, box)
+        arrow = rect(control, option, QStyle.SubControl.SC_ComboBoxArrow, box)
+        end = field.left() + box.fontMetrics().horizontalAdvance(box.currentText())
+        # The 12 px chevron is centered inside its clickable area.
+        assert 7 <= arrow.center().x() - 5 - end <= 14
+
+    try:
+        tabs.setCurrentWidget(prefs.toolbar)
+        prefs.show()
+        for width in (805, 1100):
+            prefs.resize(width, 550)
+            app.processEvents()
+            right = manual.geometry().right()
+            for kind in kinds:
+                manual.setCurrentIndex(manual.findData(kind))
+                check(manual)
+                assert manual.geometry().right() == right
+        manual.showPopup()
+        app.processEvents()
+        assert manual.view().viewport().width() > max(
+            manual.fontMetrics().horizontalAdvance(manual.itemText(i)) for i in range(manual.count())
+        )
+        manual.hidePopup()
+        tabs.setCurrentIndex(1)
+        selector = prefs.table.cellWidget(0, 1).findChild(Dropdown)
+        for kind in ("xp11", "msfs"):
+            selector.setCurrentIndex(selector.findData(kind))
+            check(selector)
+            assert prefs.read_fields().folders[0][1] == kind
+        tabs.setCurrentIndex(0)
+        check(prefs.theme)
+        check(prefs.family)
+    finally:
+        prefs.reject()
+
+
+def test_dropdown_only_shortens_the_visible_label():
+    app = QApplication.instance() or QApplication([])
+    theme(config.Settings())
+    box = Dropdown()
+    name = "Long folder name / Departure to destination"
+    box.addItem(name)
+    box.resize(145, 32)
+    option = QStyleOptionComboBox()
+    box.initStyleOption(option)
+    assert option.currentText.startswith("Long") and option.currentText.endswith("tion")
+    assert box.currentText() == box.itemText(0) == name
+    box.resize(box.sizeHint())
+    box.initStyleOption(option)
+    assert option.currentText == name
+    app.processEvents()
 
 
 def test_preferences_defaults_and_about(tmp_path, monkeypatch):

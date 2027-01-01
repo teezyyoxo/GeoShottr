@@ -10,7 +10,6 @@ from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -24,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .controls import text_style
+from .controls import Dropdown, text_style
 from .dialogs import button, combo, row
 from .domain import identifier
 from .flights import Leg, airport, code, copy_group, parse_plan, recent
@@ -244,7 +243,7 @@ class Flights(QDialog):
         top.addStretch()
         top.addWidget(self.split)
         layout.addLayout(top)
-        self.session = QComboBox()
+        self.session = Dropdown()
         for leg in self.legs:
             prefix = "Current   ·   " if leg.key in self.live else ""
             self.session.addItem(

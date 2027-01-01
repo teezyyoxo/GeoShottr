@@ -24,7 +24,11 @@ python python-simconnect-version/main.py
 
 For a complete build run `python scripts/build.py`. To reuse the native payload after the steps above run `python scripts/build.py --package-only`. The desktop bundle is in `dist` and installers and archives go in `artifacts`. Pass `--ui-test` to open the offline window briefly. Set `QT_QPA_PLATFORM=offscreen` for a headless test. To isolate preferences and logs for a test profile, set `GEOSHOTTR_HOME` to a disposable folder.
 
-On Windows run `./scripts/test_installer.ps1` in PowerShell. It checks a silent setup and uninstall under a new build folder, comparing installed and portable executables. The component tests create disposable simulator directories. Use `python scripts/release.py --local` to produce local Windows checksums.
+On Windows run `./scripts/test_installer.ps1` in PowerShell. It installs the package twice in a disposable folder to exercise clean setup and an in-place upgrade. It compares each installed executable to the portable build, runs the self-test and UI startup check, then verifies silent removal leaves a user-created file intact. It also checks setup and uninstall logs for suppressed errors. The test uses an isolated profile and skips the Start menu shortcut and Windows uninstall registration.
+
+During an interactive uninstall, GeoShottr offers to remove registered simulator add-ons before the desktop files are removed. Silent uninstall leaves the add-ons in place and skips that dialog. Both paths remove a login entry only when it points to the executable being uninstalled.
+
+The component tests create disposable simulator directories. Use `python scripts/release.py --local` to produce local Windows checksums.
 
 ## Test materials
 

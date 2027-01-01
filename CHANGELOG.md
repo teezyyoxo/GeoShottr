@@ -2,6 +2,10 @@
 
 ## 2.1.0-dev1 · Flights and filmstrip
 
+### Build `fmdv9n`
+
+- Fix the Windows installer warning. Ask about toolbar removal only during interactive uninstall and clear only this installation’s login entry. Check clean setup, upgrade and removal logs for hidden errors.
+
 ### Build `p3fand`
 
 - Embed GPS, altitude, capture time and readable JPEG captions for Apple Photos. Correct recognized 1.x altitude on exported copies and suggest PNG + JPEG for new profiles.

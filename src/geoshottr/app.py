@@ -991,7 +991,8 @@ def main():
     if "--remove-addons" in sys.argv:
         from . import addons, startup
 
-        if cfg.startup:
+        # The Windows uninstaller removes only its own login entry, even in silent mode.
+        if cfg.startup and sys.platform != "win32":
             startup.configure(False)
         if addons.registered():
             Setup(uninstall=True).exec()

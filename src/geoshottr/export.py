@@ -14,6 +14,15 @@ from PIL import Image
 
 from . import VERSION, hdr
 from .domain import Fix, identifier
+from .photo_metadata import (
+    PHOTOSHOP,
+    XMP,
+    gps_altitude,
+    jpeg_captions,
+    normalize_legacy_altitude,
+    position,
+    verify_captions,
+)
 from .places import lookup
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -92,6 +101,16 @@ def make_exif(old, fix: Fix, replace=False, model="", place=""):
     tag_aircraft(tags, fix.tail, fix.flight)
     if tags["GPS"] and not replace:
         raise ExportError("Already tagged. Enable replacement on the copy to continue")
+    if replace and old and tags["0th"].get(305, b"").startswith(b"GeoShottr "):
+        # Remove only labels that still match the previous GeoShottr location.
+        original = Image.Exif()
+        original.load(old)
+        point = position(original.get_ifd(34853))
+        previous = lookup(*point) if point else ""
+        if previous and original.get(270) == previous:
+            tags["0th"].pop(270, None)
+        if previous and original.get(40091) == (previous + "\0").encode("utf-16le"):
+            tags["0th"].pop(40091, None)
     tags["0th"].setdefault(305, f"GeoShottr {VERSION}".encode())
     if place:
         # ImageDescription is ASCII. XPTitle carries the original Unicode spelling.
@@ -101,6 +120,12 @@ def make_exif(old, fix: Fix, replace=False, model="", place=""):
     if model:
         tags["0th"][272] = model.encode("ascii")
     utc = fix.utc.astimezone(UTC)
+    # Photo libraries use DateTimeOriginal for chronology, independently of GPS UTC.
+    local = utc.astimezone()
+    if piexif.ExifIFD.DateTimeOriginal not in tags["Exif"]:
+        offset = local.strftime("%z")
+        tags["Exif"][piexif.ExifIFD.DateTimeOriginal] = local.strftime("%Y:%m:%d %H:%M:%S").encode()
+        tags["Exif"][piexif.ExifIFD.OffsetTimeOriginal] = (offset[:3] + ":" + offset[3:]).encode()
     tags["GPS"] = {
         0: (2, 3, 0, 0),
         1: b"N" if fix.lat >= 0 else b"S",
@@ -110,6 +135,7 @@ def make_exif(old, fix: Fix, replace=False, model="", place=""):
         5: int(fix.metres < 0),
         6: (round(abs(fix.metres) * 100), 100),
         7: ((utc.hour, 1), (utc.minute, 1), (utc.second, 1)),
+        18: b"WGS-84",
         29: utc.strftime("%Y:%m:%d").encode(),
     }
     return piexif.dump(tags)
@@ -220,27 +246,44 @@ def jpeg_segments(f):
         yield marker, body
 
 
-def copy_jpeg(f, out, exif):
+def copy_jpeg(f, out, exif, old=None):
     if len(exif) > 65533:
         raise ExportError("JPEG EXIF is too large")
     out.write(b"\xff\xd8\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif)
+    previous = jpeg_captions(old)
+    preserve_caption = False
     for marker, data in jpeg_segments(f):
-        if marker != b"\xe1" or not data.startswith(EXIF):
-            out.write(b"\xff" + marker + struct.pack(">H", len(data) + 2) + data)
+        if marker == b"\xe1" and data.startswith(EXIF):
+            continue
+        segment = b"\xff" + marker + struct.pack(">H", len(data) + 2) + data
+        if (marker == b"\xe1" and data.startswith(XMP)) or (
+            marker == b"\xed" and data.startswith(PHOTOSHOP)
+        ):
+            # Regenerate our own caption after a GPS change. Never replace
+            # another tool's XMP packet or Photoshop resources.
+            if segment in previous:
+                continue
+            preserve_caption = True
+        out.write(segment)
+    if not preserve_caption:
+        out.write(jpeg_captions(exif))
     shutil.copyfileobj(f, out)
+    return not preserve_caption
 
 
-def verify(path: Path, fix: Fix):
-    def decimal(values):
-        return sum(float(x) / scale for x, scale in zip(values, (1, 60, 3600), strict=True))
-
+def verify(path: Path, fix: Fix, *, caption_exif=None):
     with Image.open(path) as img:
-        gps = img.getexif().get_ifd(34853)
-        lat = decimal(gps[2]) * (-1 if gps[1] == "S" else 1)
-        lon = decimal(gps[4]) * (-1 if gps[3] == "W" else 1)
-        alt = float(gps[6]) * (-1 if gps[5] == b"\1" else 1)
+        exif = img.getexif()
+        gps = exif.get_ifd(34853)
+        point = position(gps)
+        alt = gps_altitude(exif, gps)
+        if point is None or alt is None or 5 not in gps or gps.get(18) != "WGS-84":
+            raise ExportError("Incomplete GPS reference fields")
+        lat, lon = point
         if abs(lat - fix.lat) > 1e-6 or abs(lon - fix.lon) > 1e-6 or abs(alt - fix.metres) > 0.01:
             raise ExportError("GPS verification failed")
+        if caption_exif:
+            verify_captions(img, caption_exif)
         return img.size
 
 
@@ -297,15 +340,19 @@ def flight_copy(source, folder, tail, flight):
                 if f.read() != b"\xff\xd9":
                     raise Incomplete("Missing JPEG end")
             tags = checked_tags(old)
+            normalize_legacy_altitude(tags)
             tag_aircraft(tags, tail, flight)
             exif = piexif.dump(tags)
             f.seek(0)
+            captioned = False
             if png:
                 inspect_png(f, False, out, exif[len(EXIF) :])
             else:
-                copy_jpeg(f, out, exif)
+                captioned = copy_jpeg(f, out, exif, old)
             out.close()
             with Image.open(temp) as copy:
+                if captioned:
+                    verify_captions(copy, exif)
                 if read_aircraft(copy.getexif()) != (identifier(tail), identifier(flight, 12)):
                     raise ExportError("Aircraft verification failed")
             shutil.copystat(source, temp)
@@ -356,6 +403,7 @@ def export(
         )
         for ext in extensions:
             f.seek(0)
+            captioned = ext == ".jpg"
             temp = None
             try:
                 with tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False) as out:
@@ -372,13 +420,14 @@ def export(
                                 subsampling=0,
                                 progressive=True,
                                 exif=exif,
+                                extra=jpeg_captions(exif),
                                 icc_profile=im.info.get("icc_profile"),
                             )
                     else:
-                        copy_jpeg(f, out, exif)
+                        captioned = copy_jpeg(f, out, exif, old)
                     out.flush()
                     os.fsync(out.fileno())
-                size = verify(temp, fix)
+                size = verify(temp, fix, caption_exif=exif if captioned else None)
                 now = source.stat()
                 if (now.st_size, now.st_mtime_ns, now.st_ino) != (
                     stat.st_size,

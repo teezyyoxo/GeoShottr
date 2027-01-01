@@ -204,7 +204,7 @@ class ExportOptions(QDialog):
         self.kind = combo(
             {
                 "PNG": "PNG · lossless",
-                "JPEG": "JPEG",
+                "JPEG": "JPEG · Apple Photos",
                 "WebP": "WebP",
                 "Original": "Untouched original · all metadata",
             },
@@ -227,6 +227,7 @@ class ExportOptions(QDialog):
         self.hint.setWordWrap(True)
         form.addRow(self.hint)
         self.kind.currentIndexChanged.connect(self.sync)
+        self.gps.toggled.connect(self.sync)
         self.sync()
         controls = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
@@ -243,6 +244,10 @@ class ExportOptions(QDialog):
         self.hint.setText(
             "Copies the original file exactly, including all location data. Edits are skipped."
             if raw
+            else "Keeps available GPS data and adds coordinates and altitude to the JPEG caption."
+            if self.kind.currentData() == "JPEG" and self.gps.isChecked()
+            else "This copy omits EXIF, GPS and the location caption."
+            if not self.gps.isChecked()
             else "Edits are rendered in SDR. A number is added if this name already exists."
         )
 
@@ -1051,7 +1056,7 @@ class Editor(QDialog):
 
         self.preview_job = self.worker(preview_data, self.rendered, self.serial)
         h = self.history
-        status = "Edits saved locally" if len(h.edits) > 1 else "Original preserved"
+        status = "Edits saved locally" if len(h.edits) > 1 else "Originals are always preserved."
         if self.unsaved():
             status = "Unsaved edits"
         if brush and full is None:

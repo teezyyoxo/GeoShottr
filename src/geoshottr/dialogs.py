@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
 from . import DISPLAY_VERSION as VERSION
 from . import ROOT, addons, config, startup
 from .build_info import BUILD_ID, REPOSITORY
-from .controls import Dropdown, glyph, text_style
+from .controls import Dropdown, Keycaps, glyph, text_style
 from .domain import Fix
 from .export import filename
 from .folderguide import FolderGuide
@@ -84,6 +84,40 @@ def row(*widgets):
     for w in widgets:
         layout.addWidget(w)
     return widget
+
+
+def shortcut_field(edit: QKeySequenceEdit, name: str):
+    """Show keycaps at rest and let Qt record a single native chord on activation."""
+    edit.setAccessibleName(name)
+    edit.setMaximumSequenceLength(1)
+    stack = QStackedWidget()
+    face = QPushButton()
+    face.setAutoDefault(False)
+    face.setFixedHeight(42)
+    face.setToolTip("Click to record a shortcut")
+    layout = QHBoxLayout(face)
+    layout.setContentsMargins(9, 3, 9, 3)
+    caps = Keycaps()
+    layout.addWidget(caps)
+    stack.addWidget(face)
+    stack.addWidget(edit)
+    stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def preview():
+        caps.set_sequence(edit.keySequence())
+        caps.setVisible(bool(caps.keys))
+        face.setText("" if caps.keys else "Record shortcut")
+        face.setAccessibleName(f"{name} · {caps.accessibleName() or 'Record shortcut'}")
+
+    def record():
+        stack.setCurrentWidget(edit)
+        edit.setFocus()
+
+    face.clicked.connect(record)
+    edit.keySequenceChanged.connect(preview)
+    edit.editingFinished.connect(lambda: stack.setCurrentWidget(face))
+    preview()
+    return stack
 
 
 def sim_options(cfg):
@@ -124,7 +158,7 @@ def browse_install(parent, sim):
     return item
 
 
-MODES = {"png": "Lossless PNG", "both": "PNG + JPEG copy", "jpeg": "JPEG only · lossy"}
+MODES = {"png": "Lossless PNG", "both": "PNG + JPEG for Apple Photos", "jpeg": "JPEG only · SDR"}
 
 
 class AddonPath(QLabel):
@@ -609,7 +643,7 @@ class Tour(QDialog):
         self.flight_setup = button("SimBrief and tail number…", self.configure_flights)
         grouping = QHBoxLayout()
         grouping.setSpacing(12)
-        grouping.addWidget(QLabel("Flight folders"))
+        grouping.addWidget(QLabel("Flight Folders"))
         grouping.addWidget(self.grouping)
         grouping.addStretch()
         grouping.addWidget(self.flight_setup)
@@ -1066,7 +1100,7 @@ class Tour(QDialog):
         from .flight_ui import FlightOptions
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("Flight folders and SimBrief")
+        dialog.setWindowTitle("Flight Folders and SimBrief")
         dialog.resize(550, 410)
         layout = QVBoxLayout(dialog)
         options = FlightOptions(self.cfg)
@@ -1131,6 +1165,7 @@ class Tour(QDialog):
             return
         try:
             cfg = self.configuration()
+            config.simbrief_account(cfg.pilot_id, cfg.simbrief_username)
             self.monitor_states.update({p: box.isChecked() for p, (box, _) in self.sources.items()})
             if n == 1:
                 requested = ", ".join(i.simulator for i in self.install_requests())
@@ -1244,20 +1279,41 @@ class Preferences(QDialog):
         self.mode = combo(MODES, settings.mode)
         form.addRow("Simulator", self.sim)
         form.addRow("Format", self.mode)
+        form.addRow(QLabel("For Apple Photos, sync the JPEG. Choose PNG + JPEG to keep both."))
         self.direct = check("", settings.direct)
-        self.key = QKeySequenceEdit(QKeySequence(settings.shortcut))
-        self.key.setMaximumSequenceLength(1)
+        self.key = QKeySequenceEdit(QKeySequence.fromString(settings.shortcut), capture)
         if sys.platform == "win32":
             form.addRow(self.direct)
             form.addRow(QLabel("With Windows HDR on, PNG keeps HDR. JPEG and previews use SDR."))
-            self.keys = row(self.key, button("Clear", self.key.clear), button("Check", self.test_key))
+            self.keys = row(
+                shortcut_field(self.key, "Capture shortcut"),
+                button("Clear", self.key.clear),
+                button("Check", self.test_key),
+            )
             self.update_capture_controls(settings)
             form.addRow("Capture shortcut", self.keys)
+        else:
+            self.key.hide()
         self.port = QSpinBox()
         self.port.setRange(1, 65535)
         self.port.setValue(settings.port)
         form.addRow("X-Plane UDP port", self.port)
-        form.addRow(QLabel("Set X-Plane keys under Keyboard → Take Screenshot or GeoShottr."))
+        self.xp_keys: dict[str, QKeySequenceEdit] = {}
+        for kind in ("xp11", "xp12"):
+            if kind not in settings.enabled:
+                continue
+            recorder = QKeySequenceEdit(QKeySequence.fromString(settings.xp_shortcuts.get(kind, "")))
+            self.xp_keys[kind] = recorder
+            name = TITLES[kind] + " keys"
+            form.addRow(name, row(shortcut_field(recorder, name), button("Clear", recorder.clear)))
+        if self.xp_keys:
+            help_text = QLabel(
+                "Set the shortcut in X-Plane → Settings → Keyboard. Record the same keys here "
+                "to show them on the dashboard. This does not change X-Plane’s bindings."
+            )
+            help_text.setWordWrap(True)
+            text_style(help_text, "muted")
+            form.addRow(help_text)
         self.toolbar_changed = False
         self.panel = check("Connect to installed toolbars and plugins", settings.panel)
         self.toolbar = ToolbarPanel(connection=self.panel)
@@ -1540,7 +1596,9 @@ class Preferences(QDialog):
         self.table.setRowCount(0)
         for folder in preset.folders:
             self.add(*folder)
-        self.key.setKeySequence(QKeySequence(preset.shortcut))
+        self.key.setKeySequence(QKeySequence.fromString(preset.shortcut))
+        for kind, recorder in self.xp_keys.items():
+            recorder.setKeySequence(QKeySequence.fromString(preset.xp_shortcuts.get(kind, "")))
         for name in ("sim", "mode", "theme", "updates"):
             box = getattr(self, name)
             box.setCurrentIndex(box.findData(getattr(preset, name)))
@@ -1625,6 +1683,13 @@ class Preferences(QDialog):
             for i in range(self.table.rowCount())
         ]
         cfg.shortcut = self.key.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+        for kind, recorder in self.xp_keys.items():
+            if recorder.keySequence().isEmpty():
+                cfg.xp_shortcuts.pop(kind, None)
+            else:
+                cfg.xp_shortcuts[kind] = recorder.keySequence().toString(
+                    QKeySequence.SequenceFormat.PortableText
+                )
         for key in ("sim", "mode", "theme", "updates"):
             setattr(cfg, key, getattr(self, key).currentData())
         for key in ("dest", "template", "model"):
@@ -1640,6 +1705,7 @@ class Preferences(QDialog):
     def commit(self):
         try:
             cfg = self.read_fields()
+            config.simbrief_account(cfg.pilot_id, cfg.simbrief_username)
             previous = self.cfg.startup
             if cfg.dest != self.cfg.dest or cfg.folders != self.cfg.folders:
                 cfg.remember_outputs(self.cfg)

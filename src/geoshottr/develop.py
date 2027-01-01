@@ -17,6 +17,7 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 from . import config, hdr
 from .export import publish
 from .film import STOCKS, emulsion, finish_film
+from .photo_metadata import jpeg_captions, normalize_legacy_altitude, verify_captions
 from .retouch import Stroke, retouch
 
 
@@ -407,6 +408,7 @@ def edited_exif(src, size):
     if not data:
         return b""
     tags = piexif.load(data)
+    normalize_legacy_altitude(tags)
     tags["thumbnail"] = None
     tags["1st"] = {}
     tags["0th"][274] = 1
@@ -443,16 +445,20 @@ def export_copy(source, edit, folder, name, kind="PNG", limit=0, quality=96, met
             with Image.open(source) as src:
                 exif = edited_exif(src, image.size) if metadata else b""
                 profile = src.info.get("icc_profile") if not hdr.is_pq(source) else None
-            opts = {
+            opts: dict[str, object] = {
                 "PNG": {"compress_level": 5},
                 "JPEG": {"quality": quality, "subsampling": 0},
                 "WebP": {"quality": quality, "lossless": quality == 100},
             }[kind]
+            if kind == "JPEG" and exif:
+                opts["extra"] = jpeg_captions(exif)
             with tmp.open("wb") as stream:
                 image.save(stream, kind.upper(), exif=exif, icc_profile=profile, **opts)
                 stream.flush()
                 os.fsync(stream.fileno())
             with Image.open(tmp) as saved:
+                if kind == "JPEG" and exif:
+                    verify_captions(saved, exif)
                 if saved.size != image.size or (
                     exif and piexif.load(exif)["GPS"] and not saved.getexif().get_ifd(34853)
                 ):

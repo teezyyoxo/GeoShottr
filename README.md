@@ -8,32 +8,42 @@ GeoShottr saves a copy of your flight sim screenshot with the aircraft’s locat
 
 **[Download the Windows preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.0.0-dev1)** · [Setup and help](docs/GUIDE.md) · [What’s new](CHANGELOG.md)
 
-The **2.0.0-dev1** preview is available for Windows x64. Extract the ZIP and run the installer. The 1.x app uses a different workflow.
+The Windows x64 download is **2.0.0-dev1**. Extract the ZIP and run the installer. The screenshots below show **2.1.0-dev1** build `p3fand`. The new viewer, flight folders and JPEG captions are in the development build.
 
 ## Your first flight
 
 1. **Choose your simulators.** Click **Scan for simulators**. Check the editions you fly and any in-flight toolbars or plugins you’d like to use. Manage them later in **Settings → Toolbar**.
 2. **Pick your folders.** Select which screenshot folders to monitor and where to save tagged copies. **Finish** creates the destination if needed and opens the main window.
 3. **Take a shot.** Wait for *Ready*, then use your usual screenshot key or the in-flight panel. Follow the flight on the desktop map as you climb.
-4. **Open Gallery.** Search by place or filename, including older photos in your Geotagged folders. Select **Edit photo** to start editing.
+4. **Open Gallery.** Search by place, filename, tail number or flight. You can browse older Geotagged folders too.
 
-![GeoShottr showing a flight over New York Harbor with the capture location, altitude and export controls](images/desktop.png)
+![GeoShottr over New York City with coordinates, altitude, a sample flight number and the capture shortcut](images/desktop.png)
 
-Prefer a photo library that reads GPS from JPEGs? Choose **PNG + JPG** to keep the lossless copy and save a JPEG alongside it. [See the earlier JPEG example](examples/example%201%20%28with%20GPS%20data%29.jpg) and [its map in Apple Photos](examples/iOS-Photos-app-example.PNG).
+Use the sidebar button beside **Gallery** to hide or show **Capture settings**. GeoShottr remembers your choice. The dashboard above uses a saved flight sim screenshot with an example connection, registration and flight number.
+
+## Apple Photos
+
+Choose **PNG + JPG** and sync the **JPEG** to your Photos library. The PNG keeps the lossless image, including HDR when available. Choose **JPEG** if you only want the copy for Photos. Existing installations keep their saved format.
+
+GeoShottr embeds the aircraft’s coordinates and altitude in the file. New JPEGs also carry a caption with the available place name, coordinates and altitude in feet and meters. On iPhone or iPad, swipe up on a photo. On Mac, open **Info** or **Map**. [Apple’s location guide](https://support.apple.com/guide/personal-safety/manage-location-metadata-in-photos-ips0d7a5df82/web) explains how to find the pin.
+
+Photos decides which fields to display. Caption import and numeric altitude still need confirmation on Apple devices. [See an earlier GeoShottr JPEG](examples/example%201%20%28with%20GPS%20data%29.jpg) and [its map in Apple Photos](examples/iOS-Photos-app-example.PNG).
 
 ## After landing
 
-**In development for 2.1** · Pick **Automatic folders** to keep each flight together, even on a short hop without a flight plan. Prefer to choose the shots yourself? Open **Flights** after landing. The [flight guide](docs/GUIDE.md#flight-folders) covers SimBrief, missing airport codes, and older screenshots.
+In **Settings → Flights**, choose **Automatic folders** to keep a flight’s screenshots together, even on a short hop without a flight plan. Prefer to choose the shots yourself? Open **Flights** after landing. You can also connect SimBrief with your username or Pilot ID. [How flight folders work](docs/GUIDE.md#flight-folders)
 
-![GeoShottr Gallery showing twelve flight simulator screenshots over New York, New Jersey and Connecticut](images/gallery.png)
+![Six flight simulator photos in Gallery, each framed like a film negative with a place, coordinates and altitude](images/gallery.png)
 
-**New in 2.0.0-dev2** · Double-click to view the full-resolution file. Browse with **←** and **→**, choose **100%** to inspect fine detail, or click **Edit** to make adjustments. In dev1, double-click opens the editor.
+Double-click to view the full-resolution file. Browse with **←** and **→**, choose **100%** to inspect fine detail, or click **Edit** to make adjustments. Use **Back to GeoShottr** or **Esc** in Gallery to return to the dashboard.
 
-**In 2.1**, try six film looks on your own photo or use **Retouch → Remove MSFS toolbar handle** to clean up the top of the frame. The [brush tools](docs/GUIDE.md#film-and-retouching-in-21) work offline.
+## In the editor
 
-Crop the frame, bring up cockpit shadows or try a film fade. Drag **Compare** across the photo to see the difference. **Save edits** keeps your adjustments locally. **Export** creates a PNG, JPEG or WebP with your choice of size and location data. Your original stays untouched.
+Crop the frame, lift the cockpit shadows or preview six film looks. See the thin white line above the wing? **Retouch → Remove MSFS toolbar handle** can clean it up. The [brush tools](docs/GUIDE.md#film-and-retouching-in-21) work offline.
 
-Use **Back to GeoShottr** or press **Esc** in Gallery to return to the main window.
+![GeoShottr’s film presets previewed beside a wing in pink evening clouds](images/editor.png)
+
+Drag **Compare** across the photo to see the difference. **Save edits** keeps your adjustments locally. **Export** creates a PNG, JPEG or WebP with your choice of size and location data. Your original stays untouched.
 
 ## In the cockpit
 
@@ -43,7 +53,7 @@ Use **Back to GeoShottr** or press **Esc** in Gallery to return to the main wind
 | Microsoft Flight Simulator 2024 | Windows x64 | 2024 toolbar or **Ctrl + Shift + G** with the sim in front |
 | X-Plane 11 and 12 | Windows, Linux x64 and macOS | **Plugins → GeoShottr** or X-Plane’s screenshot key |
 
-In-flight panels and X-Plane support are experimental. You can skip the panels and use a monitored folder.
+In-flight panels and X-Plane support are experimental. You can skip the panels and use a monitored folder. Set X-Plane’s shortcut in its keyboard settings, then record the same keys in **Settings → Capture** to display them on the dashboard.
 
 <!-- capture-notes -->
 > [!IMPORTANT]
@@ -69,9 +79,9 @@ Place names are approximate. Check the metadata before sharing. Tagged photos in
 
 Yes. Add the folder it saves to under **Settings → Folders**. GeoShottr’s own MSFS shortcut only works during a live flight with the sim in front. Change it or clear it under **Settings → Capture**.
 
-**Will my photos show up on a map?**
+**Why is my photo missing from the map?**
 
-GeoShottr embeds the aircraft’s coordinates. If your photo app ignores PNG location data, try the JPEG from **PNG + JPG**.
+Sync the tagged JPEG from your output folder. For an edit, choose **JPEG** and leave **Keep EXIF** checked. A transfer that strips location data will also remove the map pin. [More about Apple Photos](docs/GUIDE.md#apple-photos)
 
 **Can I save my preferred setup?**
 

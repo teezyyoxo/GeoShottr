@@ -28,7 +28,9 @@ def identifier(value: str, maximum: int = 20) -> str:
 
 
 def aircraft(tail, flight):
-    return f"Tail {tail or 'unknown'}" + (f"   ·   Flight {flight}" if flight else "")
+    if flight and not tail:
+        return flight
+    return f"Tail {tail or 'unknown'}" + (f"   ·   {flight}" if flight else "")
 
 
 @dataclass(frozen=True)

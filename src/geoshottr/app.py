@@ -7,7 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPainter, QPixmap
+from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QKeySequence, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 from . import DISPLAY_VERSION as VERSION
 from . import ROOT, config, diagnostics, hdr
 from .access import tray_commands, tray_mark
-from .controls import Segments, glyph, load_ui_font, text_style
+from .controls import Keycaps, Segments, glyph, load_ui_font, text_style
 from .dialogs import Preferences, Setup, Tour, button, combo, row, sim_options
 from .domain import aircraft
 from .engine import Engine
@@ -253,6 +253,10 @@ class Window(QMainWindow):
         self.gallery_button = button("Gallery", self.gallery)
         self.gallery_button.setIcon(QIcon(glyph("gallery")))
         header.addWidget(self.gallery_button)
+        self.panel_toggle = button("", self.toggle_capture_panel)
+        self.panel_toggle.setCheckable(True)
+        self.panel_toggle.setIcon(QIcon(glyph("sidebar")))
+        header.addWidget(self.panel_toggle)
         self.menu = QMenu(self)
         self.menu.addAction("Settings…", self.preferences)
         self.menu.addAction("Diagnostics…", self.diagnostic)
@@ -362,27 +366,24 @@ class Window(QMainWindow):
                 aside.addWidget(self.hint)
             field.currentIndexChanged.connect(self.quick_change)
             aside.addSpacing(4)
-        self.shortcut = label("", "muted")
-        self.shortcut.setWordWrap(True)
-        key = label("")
-        key.setPixmap(glyph("keys"))
-        key.setFixedWidth(18)
-        aside.addWidget(row(key, self.shortcut))
+        self.shortcut = label("", "small")
+        self.keycaps = Keycaps()
+        aside.addWidget(self.shortcut)
+        aside.addWidget(self.keycaps)
         aside.addStretch(1)
-        self.active_route = label("Flight folders", "small")
+        self.active_route = label("", "small")
         aside.addWidget(self.active_route)
         self.dispatch = Dispatch(self)
         self.dispatch.result.connect(self.plan_result)
-        self.brief_status = label("SimBrief off", "small")
+        self.brief_status = label("", "small")
         self.sync_plan = button("", self.fetch_plan)
         self.sync_plan.setIcon(QIcon(glyph("refresh")))
         self.sync_plan.setAccessibleName("Refresh SimBrief plan")
         self.sync_plan.setToolTip("Refresh latest SimBrief plan")
         self.sync_plan.setFixedWidth(36)
-        self.flights_button = button("Flights", self.review_flights)
-        aside.addWidget(row(self.brief_status, self.sync_plan, self.flights_button))
+        self.brief_row = row(self.brief_status, self.sync_plan)
+        aside.addWidget(self.brief_row)
         self.route = label("", "muted")
-        self.route.setAlignment(Qt.AlignmentFlag.AlignCenter)
         aside.addWidget(self.route)
         self.output = label("", "muted")
         self.output.setWordWrap(False)
@@ -390,7 +391,10 @@ class Window(QMainWindow):
         aside.addWidget(self.output)
         self.open_button = button("Open folder", self.open_folder)
         self.open_button.setIcon(QIcon(glyph("folder")))
-        aside.addWidget(self.open_button)
+        self.flights_button = button("Flights", self.review_flights)
+        self.flights_button.setIcon(QIcon(glyph("flights")))
+        self.flights_button.setToolTip("Review flights and group screenshots")
+        aside.addWidget(row(self.open_button, self.flights_button))
         preferences = button("Settings and folders", self.preferences, True)
         preferences.setIcon(QIcon(glyph("settings", "#122338")))
         aside.addWidget(preferences)
@@ -450,24 +454,32 @@ class Window(QMainWindow):
         self.route.clear()
         self.route.hide()
         self.brief_status.setStyleSheet("")
+        self.brief_status.clear()
+        self.brief_status.setToolTip("")
         self.sync_plan.setEnabled(False)
-        if self.cfg.pilot_id and not self.offline and not self.setting_up:
-            self.brief_status.setText("Connecting…")
-            self.dispatch.fetch(self.cfg.pilot_id)
-        else:
-            self.brief_status.setStyleSheet("")
-            self.brief_status.setText("SimBrief off")
-            self.brief_status.setToolTip("Connect in Settings → Flights")
+        configured = (
+            bool(self.cfg.pilot_id or self.cfg.simbrief_username)
+            and not self.offline
+            and not self.setting_up
+        )
+        self.brief_row.setVisible(configured)
+        if configured:
+            self.brief_status.setText("Connecting to SimBrief…")
+            self.dispatch.fetch(self.cfg.pilot_id, self.cfg.simbrief_username)
 
     def plan_result(self, plan):
         self.engine.flights.plan = plan
+        self.brief_row.show()
         self.sync_plan.setEnabled(True)
         self.brief_status.setText("SimBrief online" if plan else "SimBrief offline")
         self.brief_status.setStyleSheet("color:#229e7f;" if plan else "")
         self.brief_status.setToolTip(
-            "Latest plan received" if plan else "Check your Pilot ID and latest dispatch, then retry."
+            "Latest plan received"
+            if plan
+            else "Check your SimBrief details and latest dispatch, then retry."
         )
         self.route.setVisible(bool(plan))
+        self.route.clear()
         if plan:
             self.route.setText(
                 f"{plan.origin} → {plan.destination}" + (f"   ·   {plan.flight}" if plan.flight else "")
@@ -537,7 +549,7 @@ class Window(QMainWindow):
         self.engine = Engine(self.cfg, lambda k, v: self.event_received.emit(generation, k, v))
         if previous and all(
             getattr(previous.cfg, k) == getattr(self.cfg, k)
-            for k in ("enabled", "dest", "folders", "grouping", "pilot_id", "sim")
+            for k in ("enabled", "dest", "folders", "grouping", "pilot_id", "simbrief_username", "sim")
         ):
             self.engine.flights.resume(previous)
         self.engine.paused = paused
@@ -563,6 +575,7 @@ class Window(QMainWindow):
             )
         )
         self.output.setToolTip(self.cfg.dest)
+        self.sync_capture_panel()
         self.size_header()
         self.state = ""
         if not self.offline and not self.setting_up and self.cfg.enabled:
@@ -590,6 +603,27 @@ class Window(QMainWindow):
         )
         fixed = self.header.sizeHint().width() - self.status.sizeHint().width()
         self.setMinimumWidth(max(805, fixed + longest + 32))
+
+    def toggle_capture_panel(self, visible):
+        previous = self.cfg.show_capture_panel
+        self.cfg.show_capture_panel = visible
+        try:
+            if not self.offline:
+                self.cfg.save()
+        except (ValueError, OSError) as error:
+            self.cfg.show_capture_panel = previous
+            self.info.setText(str(error))
+            self.info.show()
+        self.sync_capture_panel()
+
+    def sync_capture_panel(self):
+        visible = self.cfg.show_capture_panel
+        self.capture_panel.setVisible(visible)
+        self.panel_toggle.setChecked(visible)
+        action = "Hide capture settings" if visible else "Show capture settings"
+        self.panel_toggle.setAccessibleName(action)
+        self.panel_toggle.setToolTip(action)
+        QTimer.singleShot(0, self, self.fit)
 
     def switch_view(self):
         live = self.map_button.isChecked()
@@ -626,14 +660,27 @@ class Window(QMainWindow):
 
     def update_shortcut(self, kind):
         active = self.cfg.active("msfs")
+        name = ""
+        keys = ""
         if not self.cfg.enabled:
-            text = "Capture is off"
+            text = ""
         elif sys.platform == "win32" and active and self.cfg.direct and not kind.startswith("xp"):
             name = TITLES.get(kind, TITLES[active[0]] if len(active) == 1 else FAMILIES["msfs"])
-            text = name + "\n" + (self.cfg.shortcut or "Off")
+            keys = self.cfg.shortcut
+            text = "Capture shortcut" if keys else ""
+        elif kind.startswith("xp") or (not kind and not active):
+            editions = self.cfg.active("xp")
+            edition = kind if kind in TITLES else editions[0] if len(editions) == 1 else ""
+            keys = self.cfg.xp_shortcuts.get(edition, "")
+            name = TITLES.get(edition, FAMILIES["xp"])
+            text = f"{name} shortcut" if keys else "Use X-Plane’s screenshot key"
         else:
-            text = "Use your simulator’s screenshot key"
+            text = ""
         self.shortcut.setText(text)
+        self.shortcut.setVisible(bool(text))
+        self.keycaps.set_sequence(QKeySequence.fromString(keys))
+        self.keycaps.setVisible(bool(self.keycaps.keys))
+        self.shortcut.setToolTip(f"{name} · {self.keycaps.accessibleName()}" if keys else "")
 
     def refresh(self):
         fix = self.engine.positions.nearest(self.cfg.sim)
@@ -667,14 +714,16 @@ class Window(QMainWindow):
         self.flight_label.setVisible(bool(shown))
         with self.engine.flights.lock:
             leg = self.engine.flights.legs.get(fix.leg) if fix else None
-            mode = {"manual": "Manual review", "auto": "Automatic", "off": "Off"}[self.cfg.grouping]
-            route = (
-                f"{leg.origin or 'Departure ?'} → {leg.destination or 'Arrival ?'}"
-                if leg
-                else "Flight folders   ·   " + mode
-            )
+            route = ""
+            if leg and leg.origin and leg.destination:
+                route = f"{leg.origin} → {leg.destination}"
+            elif leg and leg.origin:
+                route = f"From {leg.origin}"
+            elif leg and leg.destination:
+                route = f"To {leg.destination}"
         self.active_route.setText(route)
-        self.active_route.setToolTip("Current flight   ·   " + mode)
+        self.active_route.setToolTip("Current flight")
+        self.active_route.setVisible(bool(route) and not self.route.text().startswith(route))
         if self.map_button.isChecked():
             place = lookup(round(fix.lat, 3), round(fix.lon, 3)) if fix and self.cfg.places else ""
             self.location.setVisible(bool(place))
@@ -683,7 +732,8 @@ class Window(QMainWindow):
                 fix.display(self.cfg.feet) if fix else "Connect a simulator to start tracking."
             )
         elif not self.history:
-            self.geo.setText(fix.display(self.cfg.feet) if fix else "Originals are always preserved.")
+            self.geo.setText(fix.display(self.cfg.feet) if fix else "")
+        self.geo.setVisible(bool(self.geo.text()))
         if (
             not self.has_tray()
             and not self.isVisible()
@@ -729,11 +779,13 @@ class Window(QMainWindow):
         self.hint.setText(
             {
                 "png": "Lossless PNG · full resolution",
-                "both": "Lossless PNG and an SDR JPEG",
-                "jpeg": "Lossy · SDR only",
+                "both": "Lossless PNG + Apple Photos JPEG",
+                "jpeg": "Apple Photos · lossy SDR",
             }[self.cfg.mode]
         )
         count = len(self.history)
+        for arrow in (self.prev, self.next):
+            arrow.setVisible(count > 1 and not self.map_button.isChecked())
         self.prev.setEnabled(self.index + delta < count - 1)
         self.next.setEnabled(self.index + delta > 0)
         self.number.setText("0 shots")
@@ -762,6 +814,7 @@ class Window(QMainWindow):
         self.flight_label.setText(aircraft(fix.tail, fix.flight))
         self.flight_label.show()
         self.geo.setText(fix.display(self.cfg.feet).replace("    ", "   ·   "))
+        self.geo.show()
         self.date.setText(
             f"{w} × {h}   {path.suffix[1:].upper()}     /     "
             + fix.utc.astimezone().strftime("%b %d   %H:%M:%S")

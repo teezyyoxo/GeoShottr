@@ -1,10 +1,10 @@
 """Optional, read-only SimBrief connection and local flight review."""
 
-import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .config import simbrief_account
 from .controls import Dropdown, text_style
 from .dialogs import button, combo, row
 from .domain import identifier
@@ -45,12 +46,17 @@ class Dispatch(QObject):
             reply.abort()
             reply.deleteLater()
 
-    def fetch(self, pilot):
+    def fetch(self, pilot, username=""):
         self.cancel()
-        if not re.fullmatch("[0-9]{1,12}", pilot):
+        try:
+            account = simbrief_account(pilot, username)
+        except ValueError:
+            account = None
+        if not account:
             self.result.emit(None)
             return
-        url = QUrl("https://www.simbrief.com/api/xml.fetcher.php?userid=" + pilot + "&json=1")
+        query = urlencode([account, ("client", "GeoShottr"), ("json", "v2")], quote_via=quote)
+        url = QUrl.fromEncoded(("https://www.simbrief.com/api/xml.fetcher.php?" + query).encode())
         request = QNetworkRequest(url)
         request.setTransferTimeout(15000)
         request.setAttribute(
@@ -88,9 +94,16 @@ class FlightOptions(QWidget):
         self.client.result.connect(self.tested)
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
-        title = QLabel("Flight folders")
+        title = QLabel("Flight Folders")
         text_style(title, "section")
         layout.addWidget(title)
+        summary = QLabel(
+            "Group screenshots from one flight in a folder named for its departure and arrival "
+            "airports, like KATL → KJFK."
+        )
+        summary.setWordWrap(True)
+        text_style(summary, "muted")
+        layout.addWidget(summary)
         self.mode = combo(MODES, cfg.grouping)
         layout.addWidget(self.mode)
         self.hint = QLabel()
@@ -103,33 +116,48 @@ class FlightOptions(QWidget):
         self.tail.setMaxLength(20)
         form.addRow("Fallback tail number", self.tail)
         layout.addLayout(form)
-        layout.addSpacing(8)
+        layout.addSpacing(4)
         title = QLabel("SimBrief")
         text_style(title, "section")
         layout.addWidget(title)
+        account = QFormLayout()
+        self.username = QLineEdit()
+        self.username.setMaxLength(100)
+        self.username.setPlaceholderText("Navigraph alias")
+        account.addRow("Username", self.username)
         self.pilot = QLineEdit()
         self.pilot.setMaxLength(12)
-        self.pilot.setPlaceholderText("Numeric Pilot ID · leave blank to stay offline")
-        self.test = button("Test connection", self.connect_plan)
-        layout.addWidget(row(self.pilot, self.test, button("Disconnect", self.pilot.clear)))
-        self.status = QLabel()
-        text_style(self.status, "muted")
-        layout.addWidget(self.status)
+        self.pilot.setPlaceholderText("1–7 digits")
+        account.addRow("Pilot ID", self.pilot)
+        layout.addLayout(account)
         note = QLabel(
-            "Entering an ID lets GeoShottr request your latest plan from SimBrief on save, launch and refresh. Only your Pilot ID is sent. Clear it to disconnect. General aviation works offline without a flight number."
+            "Enter either or both. GeoShottr uses your Pilot ID first and requests your latest "
+            "plan on save, launch and refresh."
         )
         note.setWordWrap(True)
         text_style(note, "muted")
         layout.addWidget(note)
+        self.test = button("Test connection", self.connect_plan)
+        self.disconnect_button = button("Disconnect", self.disconnect_account)
+        self.status = QLabel()
+        text_style(self.status, "muted")
+        self.status.setWordWrap(True)
+        actions = QHBoxLayout()
+        actions.addWidget(self.test)
+        actions.addWidget(self.disconnect_button)
+        actions.addWidget(self.status, 1)
+        layout.addLayout(actions)
         layout.addStretch()
         self.mode.currentIndexChanged.connect(self.explain)
         self.pilot.textChanged.connect(self.reset)
+        self.username.textChanged.connect(self.reset)
         self.fill(cfg)
 
     def fill(self, cfg):
         self.mode.setCurrentIndex(self.mode.findData(cfg.grouping))
         self.tail.setText(cfg.fallback_tail)
         self.pilot.setText(cfg.pilot_id)
+        self.username.setText(cfg.simbrief_username)
         self.explain()
         self.reset()
 
@@ -146,23 +174,39 @@ class FlightOptions(QWidget):
         cfg.grouping = self.mode.currentData()
         cfg.fallback_tail = self.tail.text().strip().upper()
         cfg.pilot_id = self.pilot.text().strip()
+        cfg.simbrief_username = self.username.text().strip()
+
+    def disconnect_account(self):
+        self.pilot.clear()
+        self.username.clear()
 
     def reset(self):
         self.client.cancel()
-        self.test.setEnabled(bool(re.fullmatch("[0-9]{1,12}", self.pilot.text().strip())))
-        self.status.setText("Ready to test" if self.pilot.text() else "Disconnected")
+        self.disconnect_button.setEnabled(bool(self.pilot.text() or self.username.text()))
+        try:
+            account = simbrief_account(self.pilot.text(), self.username.text())
+        except ValueError as error:
+            self.test.setEnabled(False)
+            self.status.setText(str(error))
+            return
+        self.test.setEnabled(bool(account))
+        self.status.setText(
+            "Using Pilot ID"
+            if account and self.username.text().strip() and self.pilot.text().strip()
+            else ""
+        )
 
     def connect_plan(self):
         self.test.setEnabled(False)
         self.status.setText("Connecting…")
-        self.client.fetch(self.pilot.text().strip())
+        self.client.fetch(self.pilot.text(), self.username.text())
 
     def tested(self, plan):
         self.test.setEnabled(True)
         self.status.setText(
             f"Connected   ·   {plan.origin} → {plan.destination}"
             if plan
-            else "Plan unavailable. Check your ID and latest dispatch."
+            else "Check your SimBrief details and latest dispatch."
         )
 
 
@@ -257,12 +301,13 @@ class Flights(QDialog):
             (self.start, "Departure", 12),
             (self.end, "Arrival", 12),
             (self.reg, "Tail number", 20),
-            (self.number, "Flight number · optional", 12),
+            (self.number, "e.g. DAL185", 12),
         ):
             widget.setMaxLength(limit)
             widget.setPlaceholderText(placeholder)
             widget.setAccessibleName(placeholder)
             widget.textChanged.connect(self.preview)
+        self.number.setAccessibleName("Flight number, optional")
         form.addRow("Route", row(self.start, QLabel("→"), self.end))
         form.addRow("Aircraft", row(self.reg, self.number))
         layout.addLayout(form)

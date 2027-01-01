@@ -12,7 +12,9 @@ Close the simulator before installing or changing an add-on. Leave GeoShottr run
 
 1. Choose **Scan for simulators** to start discovery, or **Add manually** to point to a custom installation. Enable each edition separately. Windows distinguishes Microsoft Flight Simulator 2020 from Microsoft Flight Simulator 2024. All three platforms support X-Plane 11 and 12. Choose a toolbar or plugin beside each edition if you want one. Leave all simulators unchecked for Gallery only.
 2. Select the folders to **monitor** for screenshots from Game Bar, X-Plane or other capture tools. GeoShottr adds the aircraft position to a copy and leaves each original in place. The MSFS shortcut and toolbar save directly to your destination. The X-Plane plugin uses the simulator’s **Output** folder for the original. Choose a separate destination for tagged shots and Gallery exports. The suggested folder is **Pictures → GeoShottr**.
-3. Choose the format and altitude units, then click **Finish**. GeoShottr creates the destination if needed, installs the selected add-ons and opens the main window. Return using the Windows system tray, macOS menu bar or a supported Linux desktop panel. Without a tray, reopen the app from its launcher.
+3. Choose the format and altitude units, then click **Finish**. A new profile suggests **PNG + JPEG**. Upgrades keep your current format. GeoShottr creates the destination if needed, installs the selected add-ons and opens the main window. Return using the Windows system tray, macOS menu bar or a supported Linux desktop panel. Without a tray, reopen the app from its launcher.
+
+Use the sidebar button next to **Gallery** to hide or show **Capture settings**. Your choice persists across launches. With the sidebar hidden, the **…** menu still opens Settings. A SimBrief status and refresh button appear only after you configure an account.
 
 Replay the tour from **Settings → General → Run setup tour**. You can adjust individual folders and filename filters in **Settings → Folders**. Use a specific filter for a folder shared with other games. The importer can read numbered screenshot paths from a 1.x `.env` file and leaves the file in place.
 
@@ -69,7 +71,7 @@ Open **Retouch** to clean up a distraction. All repairs run on your computer wit
 
 Every completed stroke can be undone, even after reopening the photo. Repairs follow the original image when you change the crop. The mask overlay stays out of exports. To save a finished photo, use **Export**.
 
-## Flight folders
+## Flight Folders
 
 In **2.1.0-dev1**, choose a mode on the second setup screen or under **Settings → Flights**.
 
@@ -87,7 +89,9 @@ The main view shows the aircraft details. Look in the full-resolution viewer, or
 
 ### SimBrief
 
-Enter your numeric **Pilot ID** under **Settings → Flights** or **SimBrief and tail number** in setup. Use **Test connection**, then save. GeoShottr requests [your latest dispatch](https://developers.navigraph.com/docs/simbrief/fetching-ofp-data) over HTTPS on startup, when the capture engine restarts and when you press the refresh icon next to the status. It sends the Pilot ID, without sending screenshots or position data. The ID stays in your local settings, separate from your personal defaults. Choose **Disconnect** and save to turn requests off.
+In **Settings → Flights** or **SimBrief and tail number** in setup, enter your **Username** (Navigraph alias), numeric **Pilot ID** or both. When both are present, GeoShottr sends only the Pilot ID. Use **Test connection**, then save. Both fields stay in local settings, separate from your personal defaults.
+
+GeoShottr requests [your latest dispatch](https://developers.navigraph.com/docs/simbrief/fetching-ofp-data) over HTTPS on startup, when the capture engine restarts and when you press the refresh icon. Screenshots and position data stay on your computer. Choose **Disconnect** and save to clear both fields and stop requests.
 
 The main screen shows the route returned by SimBrief. Online means the latest request succeeded. The plan can still be for another flight. GeoShottr only matches a recent plan automatically with supporting evidence from the simulator. Confirm a plan manually with **Use SimBrief** in Flights. A detected landing can replace a planned airport after a diversion. Session records in the local profile's `flights` directory contain capture paths, start time, simulator, aircraft and route details. There is no saved continuous GPS track.
 
@@ -113,6 +117,8 @@ The optional **GeoShottr** toolbar panel shows the position and last result. Cho
 
 **X-Plane** — Select the installation’s **Output** folder. Choose **Take Screenshot** in X-Plane’s keyboard settings to change its screenshot key. The optional **Plugins → GeoShottr** menu offers a small panel, capture and pause commands. These can be bound through X-Plane too. Keep the desktop UDP setting in sync with the simulator’s port, normally 49000. The optional plugin uses port 49736. Both connections stay on this computer.
 
+To see keycaps on the dashboard, record the same shortcut for each enabled X-Plane edition under **Settings → Capture**. This is a display preference. X-Plane controls the binding. The recorder recognizes Command, Option and Control on macOS and Super on Linux.
+
 ## Your defaults
 
 GeoShottr remembers your last settings. To keep a separate preset, check **Save as my defaults** and select **Save**. This replaces any previous preset. **Load my defaults** brings those values back for review. Apply with **Save** or discard with **Cancel**. **General → Start each session with my defaults** applies the preset every time you launch GeoShottr. Launch at login and the choice to load the preset stay separate.
@@ -127,7 +133,19 @@ The aircraft’s GPS coordinates and altitude above or below mean sea level are 
 
 The PNG option preserves the compressed image. An incoming JPEG stays a JPEG and keeps its compressed pixels. Converting a PNG to a JPEG is lossy. Use **PNG + JPG** if you need both. If a file already contains GPS, GeoShottr skips it unless you turn on replacement for new copies.
 
-**Sharing** — The Game DVR option removes those text fields from new PNG copies. Anyone with the copy can still read the location and any remaining metadata.
+### Apple Photos
+
+1. Under **Settings → Capture**, choose **PNG + JPEG** or **JPEG only**. If you already have a tagged shot, open the editor and choose **Export → JPEG** with **Keep EXIF** enabled.
+2. Import the tagged **.jpg** from the output folder into your Photos library. If you use iCloud Photos, let the new file sync. Keep the PNG separately if you want the lossless image. The JPEG is full-size SDR unless you resized it in the editor.
+3. On iPhone or iPad, swipe up or tap **Info**. On Mac, open **Info** for a photo or browse **Map**. See [Apple’s guide to location metadata](https://support.apple.com/guide/personal-safety/manage-location-metadata-in-photos-ips0d7a5df82/web).
+
+GeoShottr writes standard EXIF GPS coordinates, altitude in meters with an above or below sea level reference, and UTC GPS time for new captures. It also writes a readable [IPTC and XMP caption](https://iptc.org/std/photometadata/specification/IPTC-PhotoMetadata-2024.1.html) with the available place name, coordinates and altitude in both units. Retagging a JPEG with existing third-party XMP or Photoshop metadata preserves that metadata instead of replacing it with a new caption.
+
+Photos uses the embedded GPS position for its map and may choose a different local place name. The fields visible in Info depend on the Apple software and import method. If a caption is missing, the map can still work. On Mac you can inspect the file in [Preview → Tools → Show Location Info](https://support.apple.com/guide/preview/prvw19865/mac). Importing this build’s JPEGs on Apple devices still needs verification.
+
+GeoShottr 1.x saved altitude in feet. For recognized 1.x files, exporting an edit or making a flight copy converts that field to meters. **Untouched original** keeps the exact old file.
+
+**Sharing** — A JPEG caption can reveal the position even if another app removes GPS. To share without either, export an edited copy with **Keep EXIF** unchecked. The Game DVR option only removes those text fields from new PNG copies.
 
 ## Maintenance
 

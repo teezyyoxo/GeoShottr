@@ -2,6 +2,13 @@
 
 ## 2.1.0-dev1 · Flights and filmstrip
 
+### Build `p3fand`
+
+- Embed GPS, altitude, capture time and readable JPEG captions for Apple Photos. Correct recognized 1.x altitude on exported copies and suggest PNG + JPEG for new profiles.
+- Show platform-specific shortcut keycaps and remember whether Capture settings is visible. Keep the original-photo reminder in the editor.
+- Accept a SimBrief username, Pilot ID or both. Explain Flight Folders, hide inactive status labels and display flight numbers without a prefix.
+- Refresh the dashboard, Gallery and editor screenshots. Update the standalone flight checklist for the installed `6zrm79` build.
+
 ### Build `6zrm79`
 
 - Keep Pillow’s unused ImageMath components out of desktop packages and check for them during installer and release tests.

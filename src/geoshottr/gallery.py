@@ -1,6 +1,5 @@
 """Browse existing outputs independently of the simulator and current session."""
 
-import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -33,6 +32,7 @@ from .dialogs import button
 from .domain import aircraft, altitude, coordinates
 from .export import read_aircraft
 from .filmstrip import THUMBNAIL_SIZE, ContactSheet
+from .photo_metadata import gps_altitude, position
 from .places import lookup
 
 
@@ -86,48 +86,16 @@ class Location:
         return coords + gap + altitude(self.metres, feet)
 
 
-def _altitude(exif, gps):
-    try:
-        value = float(gps[6])
-    except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
-        return None
-    if not math.isfinite(value) or value < 0:
-        return None
-    # GeoShottr 1.x wrote raw SimConnect feet with these camera tags and
-    # exactly five GPS fields. Never infer units from altitude alone.
-    if (
-        set(gps) == {1, 2, 3, 4, 6}
-        and exif.get(271) == "Microsoft Flight Simulator"
-        and exif.get(272) == "iPhone 19 Pro Max"
-    ):
-        return value * 0.3048
-    ref = gps.get(5, 0)
-    if ref in (1, b"\x01"):
-        return -value
-    return value if ref in (0, b"\x00") else None
-
-
 def description(path):
     with Image.open(path) as im:
         size = f"{im.width} × {im.height}"
         exif = im.getexif()
         gps = exif.get_ifd(34853)
         tail, flight = read_aircraft(exif)
-    try:
-
-        def degrees(tag, refs):
-            v, m, s = map(float, gps[tag])
-            ref = gps[tag - 1]
-            if ref not in refs or v < 0 or not (0 <= m < 60 and 0 <= s <= 60):
-                raise ValueError
-            return (v + m / 60 + s / 3600) * (-1 if ref == refs[1] else 1)
-
-        lat, lon = degrees(2, ("N", "S")), degrees(4, ("E", "W"))
-        if not (abs(lat) <= 90 and abs(lon) <= 180):
-            raise ValueError
-    except (ValueError, KeyError, TypeError, ZeroDivisionError, OverflowError):
+    point = position(gps)
+    if point is None:
         return size, Location(tail=tail, flight=flight)
-    return size, Location(lookup(lat, lon), (lat, lon), _altitude(exif, gps), tail, flight)
+    return size, Location(lookup(*point), point, gps_altitude(exif, gps), tail, flight)
 
 
 def load_tile(path):

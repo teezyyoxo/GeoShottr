@@ -217,9 +217,11 @@ def test_header_centers_status_between_title_and_pause(tmp_path, monkeypatch):
             fix = Fix(sim, 0, 0, 100, edition=edition)
             check(f"Ready · {name}")
             if sim == "msfs" and sys.platform == "win32":
-                assert window.shortcut.text() == f"{name}\n{cfg.shortcut}"
+                assert name in window.shortcut.toolTip()
+                assert window.keycaps.keys == ["Ctrl", "Shift", "G"]
                 assert window.sim.itemText(window.sim.findData(edition)) == name
             if sim == "xp":
+                assert window.keycaps.isHidden()
                 assert "Microsoft Flight Simulator" not in window.shortcut.text()
             window.toggle()
             check(f"Paused · {name}")

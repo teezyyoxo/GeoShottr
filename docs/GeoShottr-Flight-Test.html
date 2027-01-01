@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>GeoShottr 2.1.0-dev1 · gd7mj7 · MSFS 2024 flight test</title>
+<title>GeoShottr 2.1.0-dev1 · 6zrm79 · MSFS 2024 flight test</title>
 <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEj0lEQVRYhcWXbWxTZRTHf0/XlxXG1r0xqh1MYDhmoGAgmMmSkX1YIhEMBEck8QWMkUkiJvDBmIioEU0wEb8giR9UiLJM0JAYMg0JZixZwgJMTTO2ZZt7obAB98Je+nLb+/hhtLS9LW1x6P/Tvec5zzn/5zzn3HOuIAal1XV5wYC2G+QWAVWAg9mBKqEbxGmrzXJ03HN+MrIgIg+FTzxbK02yGXDOktNU8ApdNCoD7W1RAvecnwMsj9h5BJrQRb0y0N4mSqvr8rRAsIdHf/JEeC026zJzMKDtFjHOrTmCfQ3z2bamEGdBfECaLyq8fXLkgVaPbHfRuLYw3tMdjZZOhcOtYwTDMiJ2BgOBN80gt8Qq72uYz/6GsqTGV7rsaY/lLrdjM4s4WUWxlf0NZUgpOHT2esyK2CocS2oUYrL98vtVVBRbOXDGy4XeKSRRxni8fgKa5EGwWQTVztz7LhCsr5zLwU1OBm4Gefqj7lh1xUxCqUXCfqF3iktD02lPnIhgSHJ5yJd07TGHIccLTakMxZ48Uzy5wEbHu8v4bmdFxrbMWXtJgdJ5Zn5qWoyzwMLYRDjjfSkjkA2EgKM7yqPXd+z3mxnvNUSg+aLCSpcdj9efsZFd60uoXz4PgNa/7vLLn3fi1j1eP1eGffwxYswN4VhS88DLzrfncGr3YswmUKbCqL4w6nQYZTqEMhXGH5J8vNmJzSK4NRWm5tMexu5qGZNPmwOv1RSxZlH6+gfYe3IkK+eQQQQAHndY2LyqgBdWO1hbMSepTkiXPHWgO2sCOblF5R+kU5rw61wcnOZ4x21OdNxmRA2xsMhKcd79AJqEwK/ptPVOZUUg6yoYVTVOdNzGajFu3VVbTG4S+awSADi0xcmiopmS+7FTwRfUASiaY2Z7QiOadQLPu/PZsa4IgCvDPt76foQ9P9zvkE11JZiESLXdgLRVUFlmY+OKAnLNAptF8HLNjHO/pvPG8SGCYcnpSyqrF9rZs6GUyjIb9cvz+M0z8XAEjmx34S630/BFHwFN0lRXwqs1xYaN7/3spfdGIPp+8Mx13C47tZV5NNWVxBGwWQSte5fSNewzzBOGK2hcW4jbZY+21HeaR1n3SQ9fnhtnbCIU1RtV48stpEt2fjPEqKpxKaEbVjtzcbvshkElKYFk6Lnh58AZL6s+7KZzcKZFb3YXGPRuTobYerSfz87eyMRs5gQi8AV1Xvp6kMFbQZ5bkY81x5hsV68HYseuhycgSJ7J4xMhtn3Vz7nuSUJ6Zk5S2YKZJFSJmYq8dzQqiq2sr5wLkHQk6xsL8vq3fyOTHDTZSFZ7z9Y11fCZVswSugU8E5G0dCrsbyjj4CbjlH5l2MeGw70zxFJEuXXvUtwphteWTjXuXcJVM4jTIKMEDreOIaVg2xqHYYZL1s8T0TXso2pBbpzsmqrR0qny+a+JySlP/e8/JqZxz/lJoYtGILs++u+gCSleHPecnzQBKAPtbUIX9YD3P3DuFbqoV/rbLwDkRKR+dXhonnPJsXA4pIDIFzAXyGwUSg9FQhfII1ab7ZVbvW19kYV/ANMUtTW3dV4pAAAAAElFTkSuQmCC">
 <style>
 :root {
@@ -28,7 +28,7 @@
 body {margin:0; background:var(--sky); color:var(--ink); font:400 16px/1.45 'Zalando Sans','Segoe UI',sans-serif}
 main {width:min(860px,100%); margin:auto; padding:clamp(14px,4vh,48px) clamp(12px,3vw,26px) 30px}
 button, textarea, input, select {font:inherit; color:inherit}
-#ft-jump {min-width:0; max-width:100%; flex:1; background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:8px; font-size:14px}
+#ft-jump {min-width:min(100%,160px); max-width:100%; flex:1; background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:8px; font-size:14px}
 .ft-jumps {margin-top:3px}
 .ft-latest {border-radius:10px; background:var(--tint); padding:9px 12px; font-size:14px}
 .ft-latest strong {font-weight:600; color:var(--accent); margin-right:6px}
@@ -90,6 +90,8 @@ details[open] .ft-arrow {transform:rotate(225deg); margin-block:4px 0}
 .form-check {display:flex; gap:11px; align-items:flex-start; padding-block:7px; font-size:15.5px}
 input[type=checkbox] {flex:none; accent-color:var(--accent); margin:2px 0 0; width:18px; height:18px}
 .ft-check:checked + span {color:var(--muted)}
+.ft-verified {display:none; font-size:12px; font-weight:540; color:var(--accent); margin-top:3px}
+.ft-check:checked + span .ft-verified {display:block}
 .ft-row button {padding:8px 10px}
 .ft-notes {padding:12px; margin:5px 0 10px; background:var(--tint); border-radius:10px; grid-column:1/-1}
 .ft-notes .form-check {font-size:14px}
@@ -120,7 +122,8 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
   .actions button {flex:1; padding-inline:5px}
   .actions svg {display:none}
   #ft-jump {flex-basis:100%}
-  .ft-jumps button {flex:1;padding-inline:7px}
+  .ft-jumps button {flex:1 1 42%;padding-inline:7px}
+  #ft-discard {flex-basis:100%}
   #ft-save {font-size:12px}
 }
 @media(pointer:coarse) {
@@ -139,7 +142,7 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
   <header class="bar">
     <div class="brand">
       <img src="data:image/png;base64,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" alt="" width="46" height="46">
-      <div><p>GeoShottr <span id="ft-version">2.1.0-dev1</span> · <span id="ft-build">gd7mj7</span> · MSFS 2024</p><h1>Flight test</h1></div>
+      <div><p>GeoShottr <span id="ft-version">2.1.0-dev1</span> · <span id="ft-build">6zrm79</span> · MSFS 2024</p><h1>Flight test</h1></div>
     </div>
     <span class="text-small" id="ft-save" role="status"></span>
   </header>
@@ -174,10 +177,11 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       <select id="ft-jump" aria-label="Jump to a section">
         <option value="">Jump to a section…</option>
       </select>
-      <button type="button" id="ft-toolbar">Test Toolbar &amp; spacing</button>
-      <button type="button" id="ft-viewer">Test viewer</button>
-      <button type="button" id="ft-setup">Test setup</button>
-      <button type="button" id="ft-recovery">Test edit recovery</button>
+      <button type="button" id="ft-discard" class="btn-primary">Discard changes test</button>
+      <button type="button" id="ft-toolbar">Toolbar &amp; spacing</button>
+      <button type="button" id="ft-viewer">Viewer</button>
+      <button type="button" id="ft-setup">Setup</button>
+      <button type="button" id="ft-recovery">Edit recovery</button>
     </nav>
     <div role="status" class="text-small" id="ft-import-status" hidden></div>
     <div role="alert" class="text-small" id="ft-warning" hidden></div>
@@ -223,6 +227,14 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       </summary>
       <div class="ft-tests"></div>
     </details>
+  </template>
+  <template id="ft-editor-keys">
+    <div class="viz-row ft-keys" aria-label="Editor shortcuts" role="group">
+      <span><kbd>Ctrl+S</kbd> Save edits</span>
+      <span><kbd>Ctrl+Z</kbd> Undo</span>
+      <span><kbd>Esc</kbd> Leave editor</span>
+      <span>In the dialog, <kbd>Esc</kbd> keeps editing.</span>
+    </div>
   </template>
   <template id="ft-viewer-keys">
     <div class="viz-row ft-keys" role="group" aria-label="GeoShottr Gallery shortcuts">
@@ -386,16 +398,16 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       'Choose a custom folder and filename. Try JPEG and WebP, set a smaller maximum long edge and check the resulting dimensions and aspect ratio. Try WebP quality 100.',
       'Export one copy with EXIF and another without it. Inspect the files outside GeoShottr. Only the first should retain the original GPS and other EXIF.',
       'For an HDR source, compare an edited SDR export with Untouched original in an HDR-aware viewer. Confirm the original retains HDR.',
-      'Select a version in Gallery and choose Edit photo. Check that “Version of” names the source. Change the version, return to its parent and verify the parent’s edit is independent.'
+      'Select a version in Gallery and choose Edit photo. Check that “Version of” names the source. Change the version, choose Save edits, return to its parent and verify the parent’s edit is independent.'
     ]],
     ['Restore edits after restarting GeoShottr', [
       'With the simulator closed, choose a disposable copy of a tagged photo. Note its filename and original dimensions here. Keep an untouched reference for comparison.',
       'Choose Edit photo. Apply a crop and a look, then set Film fade to 40. Export a PNG version. Record the version’s filename in this note.',
-      'On the parent, undo just the fade. Leave the crop and look in place. Return to Gallery, then choose Back to GeoShottr.',
+      'On the parent, undo just the fade. Keep the crop and look. Press Ctrl+S to save the parent, then return to Gallery, then choose Back to GeoShottr.',
       'Choose Quit GeoShottr from the main menu or Quit in the tray. Confirm the tray icon disappears. Closing to the tray alone does not test recovery.',
-      'Relaunch GeoShottr and double-click the parent in Gallery. Press E to check that the crop and look survived. Redo should restore Film fade to 40.',
-      'Open the exported version and choose Edit. Check that it still links to the original. Choose Revert to original and confirm the full uncropped photo returns.',
-      'Quit completely and reopen the version in Edit. Verify that the reset survived. Undo the reset and check that the version’s edits come back and the parent is unchanged.',
+      'Relaunch GeoShottr and double-click the parent in Gallery. Press E to check that the crop and look survived. Redo should restore Film fade to 40. Undo that change before leaving the editor.',
+      'Open the exported version and choose Edit. Check that it still links to the original. Choose Revert to original, check the full uncropped photo and click Save edits.',
+      'Quit completely and reopen the version in Edit. Verify that the reset survived. Undo the reset and check that the version’s edits come back. Save edits again and confirm the parent is unchanged.',
       'Export as Untouched original under a fresh name. Compare the file with the reference, including dimensions and GPS. The original and earlier export should still be on disk.',
       'Using only the disposable test files, move the parent to another folder. Choose Edit on the version and check for read-only mode. Use Locate original, reject an unrelated photo, then select the moved parent and verify the edits return.'
     ]],
@@ -512,7 +524,7 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       'Try Tungsten 800 on night lights, Slide 50 on colorful scenery and Mono 1600 on a contrasty cockpit. Confirm each preview and selected look agree.',
       'Vary Intensity from 0 to 100. Use Clear look, Undo and Redo. Check crop and independent adjustments survive the changes.',
       'Under Develop → Effects, inspect Grain at 100% and Halation around bright lights. Compare before and after. Check the saved image in the viewer for the same effects.',
-      'Crop or retouch the shot and revisit Film. Confirm the previews update. Switch photos, return and reopen GeoShottr to check the selected look and controls persist.'
+      'Crop or retouch the shot and revisit Film. Confirm the previews update. Save edits, switch photos, return and reopen GeoShottr to check the selected look and controls persist.'
     ]],
     ['Retouch, masks and recovery', [
       'Use a disposable copy with the pale toolbar grabber against the sky. Try Retouch → Remove MSFS toolbar handle. At 100%, check the line and triangle, nearby clouds and cockpit edges. Undo and redo the repair.',
@@ -522,7 +534,7 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       'Turn on Show mask. Verify its coverage, erase part of a repair and undo that stroke. Try Clear retouch and check that the crop and color edits remain.',
       'Zoom with the wheel, right-drag to pan, then try Fit and 100%. Change the crop and verify each repair stays attached to the same detail.',
       'With the mask visible, export a new copy. Confirm the repair is present, the mask and film borders are absent and the original file is untouched.',
-      'Quit completely and reopen the photo in Edit. Undo and redo a saved stroke. Check that Revert to original can itself be undone and the exported version still links to its source.'
+      'Save edits. Quit completely, reopen the photo in Edit and undo and redo a saved stroke. Check that Revert to original can itself be undone and the exported version still links to its source.'
     ]],
     ['Toolbar management', [
       'Close the simulator. Open Settings → Toolbar and click Check again. Verify the status and destination for each simulator edition.',
@@ -531,7 +543,7 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       'Open the in-flight panel and take a shot. Confirm the capture uses the active flight folder and includes the aircraft details. Recheck Pause and Resume from both the panel and desktop.'
     ]],
     ['Toolbar in Settings', [
-      'Check Settings → About for build gd7mj7. Look for Toolbar between Capture and Metadata. Confirm the old Add-ons button and menu shortcut are gone.',
+      'Check Settings → About for build ' + build + '. Look for Toolbar between Capture and Metadata. Confirm the old Add-ons button and menu shortcut are gone.',
       'Keep MSFS closed. Open Toolbar and click Check again. Verify that Microsoft Flight Simulator 2024 has its own entry, source, version and status. A missing X-Plane folder should stay disabled.',
       'Hover over a shortened path. Use the copy icon and compare the full destination with your Community folder. Check the simulator edition and geoshottr-toolbar folder name.',
       'Under Add manually, select an edition. Open Browse for folder… and cancel. Verify that no entry was added and the installed files remain unchanged.',
@@ -545,8 +557,41 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       'Check the main Simulator field and setup tour. Look at Add manually, Flight folders, File format and Altitude where available. Confirm the arrows are clear and the labels stay near their controls. Cancel the tour.',
       'In Gallery, switch between All folders and a folder with a long name. Check that the middle shortens if space runs out, the full option appears in the list and Browse and Refresh still fit.',
       'In Edit photo, try short and long looks and crop ratios. Open Export and compare JPEG with Untouched original. Look for even spacing in both menus and clear number controls. Cancel export and undo any test edits.'
+    ]],
+    ['Discard changes on exit', [
+      'Use a disposable copy. Open Edit photo, try Compare and Original, then return to Gallery. With no changes, Save edits stays disabled and no dialog appears.',
+      'Change Film fade. Nothing should interrupt the edit. Click Gallery and check that “Discard changes?” names the right file and offers Keep editing, Save edits and Discard changes.',
+      'Choose Keep editing. Confirm the editor stays open with the same Film fade value.',
+      'With the change still unsaved, try Esc and the window’s X separately. Both should ask before leaving. In the dialog, Esc and Enter should each return you to editing.',
+      'Choose Save edits in the dialog. Reopen the photo and check the saved value. Exit again without changing anything. No prompt should appear.',
+      'Change the value again and undo back to the saved value. Return to Gallery. Check that there is no prompt.',
+      'Make a different change, then choose Discard changes on exit. Reopen the photo. Confirm the last saved value survived, with no draft left behind.',
+      'Try Discard changes on a fresh copy with no saved edits. Reopen it and check that the original appearance and file are unchanged.'
+    ]],
+    ['Multiple photos, exports and recovery', [
+      'Edit two test photos without saving. Browse back and forth. Both edits should remain visible with no prompt until you exit. Check for one dialog naming both files and offering Save all edits.',
+      'Choose Save all edits. Reopen both photos and confirm each retained its own settings.',
+      'Change both photos again. Save only the second with Save edits. Exit and check that only the first is listed. Discard it and confirm the second photo kept its new edit.',
+      'Make another change to both photos and discard both together. Each photo should return to its own last saved edit. Compare both original files with your references.',
+      'Make a change and export an edited PNG. After it finishes, leave the editor. Check for a clean exit and a linked copy with the edit. The source file should be unchanged.',
+      'Change the photo again. Cancel Export, then exit the editor. Check for the prompt. Repeat with Untouched original. That copy should match the source and the edit should still be unsaved.',
+      'Choose Revert to original on an edited test photo and press Ctrl+S. Quit GeoShottr completely. Reopen the photo, undo the saved reset and confirm the earlier edit comes back.',
+      'If a disposable photo is marked Draft after an interruption, open it and check the unsaved value. Choose Discard changes on exit. Confirm the last saved edit returns.'
     ]]
   ]
+  // Results from isolated desktop tests. No simulator, live capture or account checks.
+  const verifiedRun = {
+    build: '6zrm79',
+    format: 'geoshottr.msfs2024.checks.v1',
+    checked: [
+      '1.1', '9.1', '9.2', '23.1', '23.4', '23.5', '23.6', '24.1', '24.2',
+      '29.1', '29.2', '29.3', '30.3', '30.5', '32.1', '32.2', '32.3',
+      '33.1', '33.2', '33.3', '33.4', '33.5', '33.6',
+      '34.1', '34.2', '34.3', '34.4', '34.5', '34.6',
+      '35.1', '35.2', '35.3', '35.4', '35.5', '35.6', '35.7', '35.8',
+      '36.1', '36.2', '36.3', '36.4', '36.5', '36.6', '36.7', '36.8'
+    ]
+  }
   const rows = [], phases = []
   const log = get('log'), panel = get('report-panel'), output = get('report')
   const message = get('copy-message'), status = get('save'), warning = get('warning')
@@ -577,6 +622,12 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       rows.push(row)
       part.steps.push(row)
       select('.form-check-label').textContent = label
+      if (verifiedRun.build === build && verifiedRun.checked.includes(id)) {
+        const badge = document.createElement('small')
+        badge.className = 'ft-verified'
+        badge.textContent = 'Desktop test · ' + build
+        select('.form-check-label').append(badge)
+      }
       row.editor.id = 'ft-edit-' + rows.length
       row.button.setAttribute('aria-controls',row.editor.id)
       row.note.setAttribute('aria-label','Notes for ' + label)
@@ -616,8 +667,11 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
     visit(added.find(part => part.steps.some(r => !r.check.checked)) || added[0])
   })
   const toolbar = phases.findIndex(p => p.name === 'Toolbar in Settings')
+  const discard = phases.findIndex(p => p.name === 'Discard changes on exit')
+  phases[discard].details.querySelector('.ft-tests').prepend(clone('editor-keys'))
+  get('discard').addEventListener('click', () => visit(phases[discard]))
   get('toolbar').addEventListener('click', () => {
-    visit(phases.slice(toolbar).find(part => part.steps.some(r => !r.check.checked)) || phases[toolbar])
+    visit(phases.slice(toolbar,discard).find(part => part.steps.some(r => !r.check.checked)) || phases[toolbar])
   })
   const viewer = phases.find(p => p.name === 'Full-resolution Gallery viewer')
   viewer.details.querySelector('.ft-tests').prepend(clone('viewer-keys'))
@@ -655,6 +709,9 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       lines.push('## ' + part.name)
       for (const row of part.steps) {
         lines.push((row.check.checked ? '- [x] ' : '- [ ] ') + row.id + ' ' + (row.issue.checked ? '[ISSUE] ' : '') + row.label)
+        if (row.check.checked && verifiedRun.build === build && verifiedRun.checked.includes(row.id)) {
+          addText('Desktop test · ' + build)
+        }
         if (row.note.value.trim()) addText(row.note.value)
       }
       lines.push('')
@@ -736,14 +793,13 @@ footer p {margin:0; font-size:13px; color:var(--muted)}
       list.every(id => ids.has(id)) && new Set(list).size === list.length
     if (data?.format !== format || ![data.checked,data.flagged,data.editors].every(validList) ||
         typeof data.flight !== 'string' || typeof data.journal !== 'boolean' ||
-        !Array.isArray(data.open) || ![6, 9, 17, 20, 21, 22, 32, phases.length].includes(data.open.length) ||
+        !Array.isArray(data.open) || ![6, 9, 17, 20, 21, 22, 32, 34, phases.length].includes(data.open.length) ||
         !data.open.every(v => typeof v === 'boolean') ||
         !data.notes || typeof data.notes !== 'object' || Array.isArray(data.notes) ||
         !Object.entries(data.notes).every(([id,v]) => ids.has(id) && typeof v === 'string')) {
       throw new Error('Unrecognized flight test backup')
     }
-    // Earlier autosaves and JSON backups contain 6, 9, 17, 20, 21, 22 or 32 sections.
-    // Expand only in memory. The first edit saves the new layout with the original IDs.
+    // Earlier autosaves and JSON backups contain 6, 9, 17, 20, 21, 22, 32 or 34 sections.
     data.open = phases.map((_,i) => data.open[i] ?? false)
     return data
   }

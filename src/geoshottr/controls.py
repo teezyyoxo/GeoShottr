@@ -1,9 +1,19 @@
 """Desktop controls and small vector icons."""
 
+import sys
 from functools import lru_cache
 
-from PySide6.QtCore import QByteArray, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QFontDatabase, QPainter, QPixmap
+from PySide6.QtCore import QByteArray, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QFontMetrics,
+    QKeySequence,
+    QLinearGradient,
+    QPainter,
+    QPixmap,
+)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
@@ -69,9 +79,10 @@ paths = {
     "pin": "M12 22Q4 14 4 10A8 8 0 1 1 20 10Q20 14 12 22Z M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
     "camera": "M3 7H7L9 4H15L17 7H21V20H3Z M8 13a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
     "panel": "M3 4H21V20H3Z M3 9H21 M14 9V20",
+    "sidebar": "M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM15 4V20",
+    "flights": "M3 12L10 9V4Q12 0 14 4V9L21 12V15L14 13V18L17 20V22L12 21L7 22V20L10 18V13L3 15Z",
     "refresh": "M21 10a9 9 0 0 0-16-3L3 10M3 4v6h6M3 14a9 9 0 0 0 16 3l2-3M21 20v-6h-6",
     "copy": "M9 9H20V21H9Z M5 15H3V3H15V5",
-    "keys": "M2 5H22V19H2ZM6 9H7M11 9H12M16 9H17M7 15H17",
 }
 
 
@@ -84,6 +95,91 @@ def glyph(name, color="#8b9fb3", size=17):
     painter.end()
     pix.setDevicePixelRatio(2)
     return pix
+
+
+def key_labels(sequence: QKeySequence, platform: str) -> list[str]:
+    """Keep the final key intact, including a literal plus or a keypad key."""
+    if sequence.isEmpty():
+        return []
+    combo = sequence[0]  # type: ignore[index]  # Missing from PySide6's type stubs.
+    mods = combo.keyboardModifiers()
+    flag = Qt.KeyboardModifier
+    if platform == "darwin":
+        # Qt maps Command to ControlModifier and physical Control to MetaModifier.
+        names = [
+            (flag.MetaModifier, "Control"),
+            (flag.AltModifier, "Option"),
+            (flag.ShiftModifier, "Shift"),
+            (flag.ControlModifier, "Command"),
+        ]
+    else:
+        names = [
+            (flag.MetaModifier, "Win" if platform == "win32" else "Super"),
+            (flag.ControlModifier, "Ctrl"),
+            (flag.AltModifier, "Alt"),
+            (flag.ShiftModifier, "Shift"),
+        ]
+    keys = [name for mask, name in names if mods & mask]
+    last = QKeySequence(combo.key()).toString(QKeySequence.SequenceFormat.NativeText)
+    if not last:
+        return []
+    return [*keys, ("Num " if mods & flag.KeypadModifier else "") + last]
+
+
+class Keycaps(QWidget):
+    """Paint high-DPI key faces using the current theme and system key names."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.keys: list[str] = []
+        self.setFixedHeight(32)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def set_sequence(self, sequence: QKeySequence):
+        self.keys = key_labels(sequence, sys.platform)
+        self.setAccessibleName(" + ".join(self.keys))
+        self.update()
+
+    def paintEvent(self, event):
+        if not self.keys:
+            return
+        app = QApplication.instance()
+        if app is None:
+            return
+        colors = app.property("filmColors") or ["#f6f7f9", "#ffffff", "#182330", "#526376", "#c9d0da"]
+        page, wash, ink, muted, edge = map(QColor, colors[:5])
+        dark = page.lightness() < 135
+        font = self.font()
+        font.setPixelSize(13)
+        font.setWeight(QFont.Weight.Medium)
+        metrics = QFontMetrics(font)
+        widths = [max(29, metrics.horizontalAdvance(key) + 17) for key in self.keys]
+        width = sum(widths) + 18 * (len(widths) - 1)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setFont(font)
+        scale = min(1.0, (self.width() - 2) / width)
+        painter.translate(1, (self.height() - 28 * scale) / 2)
+        painter.scale(scale, scale)
+        face = QLinearGradient(0, 0, 0, 24)
+        face.setColorAt(0, wash.lighter(133) if dark else QColor("#ffffff"))
+        face.setColorAt(1, wash.lighter(108) if dark else page.darker(102))
+        for i, (key, size) in enumerate(zip(self.keys, widths, strict=True)):
+            if i:
+                painter.setPen(muted)
+                painter.drawText(QRectF(0, 0, 18, 24), Qt.AlignmentFlag.AlignCenter, "+")
+                painter.translate(18, 0)
+            rect = QRectF(0, 0, size, 24)
+            painter.setPen(edge)
+            painter.setBrush(page.darker(150) if dark else edge)
+            painter.drawRoundedRect(rect.translated(0, 3), 5, 5)
+            painter.setBrush(face)
+            painter.drawRoundedRect(rect, 5, 5)
+            painter.setPen(ink)
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, key)
+            painter.translate(size, 0)
+        painter.end()
 
 
 class Dropdown(QComboBox):

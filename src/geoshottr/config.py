@@ -94,6 +94,20 @@ def chord(key):
     )
 
 
+def simbrief_account(pilot: str, username: str) -> tuple[str, str] | None:
+    """SimBrief looks up a dispatch by one identifier. Prefer the stable pilot ID."""
+    pilot, username = pilot.strip(), username.strip()
+    if pilot:
+        if not re.fullmatch("[0-9]{1,7}", pilot):
+            raise ValueError("Use a Pilot ID with 1–7 digits or clear it to use your username.")
+        return "userid", pilot
+    if username:
+        if not username.isprintable() or len(username) > 100:
+            raise ValueError("Check your SimBrief username.")
+        return "username", username
+    return None
+
+
 @dataclass
 class Settings:
     schema: int = 2
@@ -109,6 +123,8 @@ class Settings:
     feet: bool = True
     theme: str = "System"
     shortcut: str = "Ctrl+Shift+G"
+    xp_shortcuts: dict[str, str] = field(default_factory=dict)
+    show_capture_panel: bool = True
     direct: bool = True
     panel: bool = True
     port: int = 49000
@@ -124,6 +140,7 @@ class Settings:
     updates: str = "manual"
     grouping: str = "manual"
     pilot_id: str = ""
+    simbrief_username: str = ""
     fallback_tail: str = ""
     tour_done: bool = False
     library: list[str] = field(default_factory=list)
@@ -165,8 +182,11 @@ class Settings:
             raise ValueError("Unknown appearance")
         if self.grouping not in ("manual", "auto", "off"):
             raise ValueError("Choose a flight grouping mode.")
+        # Older profiles accepted up to twelve digits. Keep them readable, but
+        # enforce SimBrief's current limit when entering or using the account.
         if self.pilot_id and not re.fullmatch(r"[0-9]{1,12}", self.pilot_id):
             raise ValueError("Enter your numeric SimBrief Pilot ID or leave it blank.")
+        simbrief_account("", self.simbrief_username)
         if self.fallback_tail and not re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9 -]{0,19}", self.fallback_tail
         ):
@@ -182,6 +202,11 @@ class Settings:
         if not self.model.isascii():
             raise ValueError("Camera model must be ASCII")
         chord(self.shortcut)
+        if any(
+            kind not in ("xp11", "xp12") or not isinstance(keys, str) or len(keys) > 100
+            for kind, keys in self.xp_shortcuts.items()
+        ):
+            raise ValueError("Invalid X-Plane shortcut display")
         if self.dest and not Path(self.dest).is_absolute():
             raise ValueError("Choose an absolute output path")
         seen = set()
@@ -218,8 +243,10 @@ class Settings:
         for name in (
             "startup",
             "use_defaults",
+            "show_capture_panel",
             "updates",
             "pilot_id",
+            "simbrief_username",
             "tour_done",
             "library",
             "enabled",
@@ -236,8 +263,10 @@ class Settings:
         values.update(
             startup=self.startup,
             use_defaults=self.use_defaults,
+            show_capture_panel=self.show_capture_panel,
             updates=self.updates,
             pilot_id=self.pilot_id,
+            simbrief_username=self.simbrief_username,
             tour_done=self.tour_done,
             library=self.library,
             enabled=self.enabled,
@@ -306,4 +335,6 @@ def load(*, at_launch=False):
                 current.dest = ""
         return current
     # A fresh profile stays offline until the user chooses a simulator.
-    return Settings(dest=str(suggested_output()), enabled=[], plugins=[])
+    # Offer a lossless master and a JPEG for photo libraries on first setup.
+    # Never change an existing profile's format or personal defaults on upgrade.
+    return Settings(dest=str(suggested_output()), enabled=[], plugins=[], mode="both")

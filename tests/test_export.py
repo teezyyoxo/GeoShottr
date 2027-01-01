@@ -1,11 +1,14 @@
 import struct
+import xml.etree.ElementTree as ET
 import zlib
 
+import piexif
 import pytest
-from PIL import Image
+from PIL import Image, IptcImagePlugin
 
+from geoshottr.develop import Edit, export_copy
 from geoshottr.domain import Fix
-from geoshottr.export import ExportError, export
+from geoshottr.export import ExportError, export, flight_copy
 
 
 def block(kind, data=b""):
@@ -70,3 +73,59 @@ def test_jpeg_and_palette(tmp_path):
         export(src, fix, template="../{name}")
     with pytest.raises(ValueError):
         Fix("xp", float("nan"), 0, 0)
+
+
+def test_jpeg_photo_library_metadata(tmp_path):
+    src = tmp_path / "arrival.png"
+    Image.new("RGB", (40, 20)).save(src)
+    fix = Fix("msfs", 33.749, -84.388, 3048)
+    png, jpeg = export(src, fix, mode="both")
+    assert jpeg.name == "arrival.jpg"
+    for path in [jpeg, export_copy(png, Edit(), tmp_path, "print", "JPEG")]:
+        with Image.open(path) as photo:
+            gps = photo.getexif().get_ifd(34853)
+            assert gps[1] == "N" and gps[3] == "W" and gps[6] == 3048
+            assert gps[18] == "WGS-84" and gps[29] == fix.utc.strftime("%Y:%m:%d")
+            assert photo.getexif().get_ifd(34665)[36867]
+            iptc = IptcImagePlugin.getiptcinfo(photo)
+            assert iptc is not None
+            encoded = iptc[2, 120]
+            assert isinstance(encoded, bytes)
+            caption = encoded.decode("utf8")
+            assert "Atlanta, GA" in caption and "10,000 ft (3,048 m)" in caption
+            assert "33.74900° N" in caption and "84.38800° W" in caption
+            assert ET.fromstring(photo.info["xmp"]).findtext(".//{*}li") == caption
+    private = export_copy(jpeg, Edit(), tmp_path, "private", "JPEG", metadata=False)
+    with Image.open(private) as photo:
+        assert not photo.getexif() and "xmp" not in photo.info
+        assert not IptcImagePlugin.getiptcinfo(photo)
+    [moved] = export(jpeg, Fix("xp", -33, 122, -30.48), replace=True, places=False)
+    with Image.open(moved) as photo:
+        assert b"Atlanta" not in photo.info["xmp"]
+        assert b"-100 ft" in photo.info["xmp"]
+        assert photo.getexif().get_ifd(34853)[5] == b"\x01"
+
+
+def test_legacy_altitude_on_new_copies_only(tmp_path):
+    source = tmp_path / "legacy.jpg"
+    tags = {
+        "0th": {271: b"Microsoft Flight Simulator", 272: b"iPhone 19 Pro Max"},
+        "GPS": {
+            1: b"N",
+            2: ((33, 1), (0, 1), (0, 1)),
+            3: b"W",
+            4: ((84, 1), (0, 1), (0, 1)),
+            6: (10000, 1),
+        },
+    }
+    Image.new("RGB", (50, 50)).save(source, exif=piexif.dump(tags))
+    before = source.read_bytes()
+    copies = [
+        export_copy(source, Edit(), tmp_path, "version", "JPEG"),
+        flight_copy(source, tmp_path, "N724GS", "JBU7244"),
+    ]
+    for path in copies:
+        with Image.open(path) as photo:
+            assert photo.getexif().get_ifd(34853)[6] == 3048
+            assert b"10,000 ft" in photo.info["xmp"]
+    assert source.read_bytes() == before

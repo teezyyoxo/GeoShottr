@@ -201,7 +201,10 @@ def test_msfs_panel():
     e.config.enabled = ["msfs2020", "msfs2024"]
     e.config.plugins = ["msfs2024"]
     e.windows = SimpleNamespace(
-        edition="", ready=lambda: True, request=lambda delay: actions.append(delay) is None
+        edition="",
+        ready=lambda: True,
+        request=lambda delay: actions.append(delay) is None,
+        actions=SimpleNamespace(unfinished_tasks=0),
     )
     with server(e, 0) as http:
         worker = Thread(target=http.serve_forever)
@@ -225,6 +228,13 @@ def test_msfs_panel():
             assert call("POST", "/pause", headers)[0] == 403
             e.windows.edition = "msfs2024"
             assert json.loads(call("GET", "/state", headers)[1])["ready"]
+            e.config.msfs2024_capture = "devmode"
+            state = json.loads(call("GET", "/state", headers)[1])
+            assert state["action"] == "Prepare 8K PNG" and "without UI" in state["guide"]
+            e.config.msfs2024_capture = "simconnect"
+            state = json.loads(call("GET", "/state", headers)[1])
+            assert "BMP" in state["guide"]
+            e.config.msfs2024_capture = "window"
             assert call("POST", "/delay", headers)[0] == 409
             headers["X-Sequence"] = str(int(time.time() * 1000))
             assert call("POST", "/delay", headers)[0] == 200

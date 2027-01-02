@@ -376,3 +376,25 @@ artifacts/
 *.obj
 *.exp
 *.lib
+
+# Local notes, assistant instructions and flight tests
+/private/
+/docs/GeoShottr-Flight-Test.html
+/docs/GEOSHOTTR-2.0-PLAN.md
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+copilot-instructions.md
+*.instructions.md
+*.prompt.md
+*.agent.md
+.cursorrules
+/.agents/
+/.codex/
+/.claude/
+/.cursor/rules/
+/.github/agents/
+/.github/instructions/
+/.github/prompts/

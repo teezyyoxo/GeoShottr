@@ -17,7 +17,8 @@
 #define API extern "C" __declspec(dllexport)
 namespace {
 HANDLE conn{};
-enum { Position=1, Sample, Start, Stop, Loaded, Down, Up, Group, Inputs, Running, Aircraft, Identity };
+enum { Position=1, Sample, Start, Stop, Loaded, Down, Up, Group, Inputs, Running, Aircraft, Identity, Model, ModelSample, NativeShot };
+bool shotMapped=false;
 bool live=false, held=false, armed=false, triggered=false;
 bool failed=false,reset=false;
 struct Triple { double lat, lon, feet; };
@@ -25,9 +26,11 @@ Triple sample;
 struct AircraftInfo { char tail[32],flight[32]; int ground; };
 AircraftInfo aircraft{};
 ULONGLONG updated=0;
+char model[128]{};
+ULONGLONG modelUpdated=0;
 bool received=false;
 
-bool focused(HWND hwnd) {
+bool focused(HWND hwnd, bool only2024=false) {
     DWORD pid{};
     if (!hwnd || IsIconic(hwnd) || hwnd!=GetForegroundWindow()) return false;
     GetWindowThreadProcessId(hwnd,&pid);
@@ -38,7 +41,7 @@ bool focused(HWND hwnd) {
     CloseHandle(p);
     if(!ok) return false;
     auto file=wcsrchr(path,L'\\');
-    return file && (!_wcsicmp(file+1,L"FlightSimulator.exe") || !_wcsicmp(file+1,L"FlightSimulator2024.exe"));
+    return file && ((!only2024 && !_wcsicmp(file+1,L"FlightSimulator.exe")) || !_wcsicmp(file+1,L"FlightSimulator2024.exe"));
 }
 void CALLBACK dispatch(SIMCONNECT_RECV* info,DWORD length,void*) {
     switch(info->dwID) {
@@ -46,11 +49,11 @@ void CALLBACK dispatch(SIMCONNECT_RECV* info,DWORD length,void*) {
     case SIMCONNECT_RECV_ID_SYSTEM_STATE:
         live=reinterpret_cast<SIMCONNECT_RECV_SYSTEM_STATE*>(info)->dwInteger!=0;break;
     case SIMCONNECT_RECV_ID_EVENT_FILENAME:
-        updated=0;reset=true;received=false;triggered=false;break;
+        updated=modelUpdated=0;reset=true;received=false;triggered=false;break;
     case SIMCONNECT_RECV_ID_EVENT: {
         auto event=reinterpret_cast<SIMCONNECT_RECV_EVENT*>(info)->uEventID;
         if(event==Start)live=true;
-        if(event==Stop){updated=0;live=false;received=held=triggered=false;reset=true;}
+        if(event==Stop){updated=modelUpdated=0;live=false;received=held=triggered=false;reset=true;}
         if(event==Down) {
             if(armed && live && !held && focused(GetForegroundWindow())) triggered=true;
             held=true;
@@ -60,6 +63,12 @@ void CALLBACK dispatch(SIMCONNECT_RECV* info,DWORD length,void*) {
     }
     case SIMCONNECT_RECV_ID_SIMOBJECT_DATA:{
         auto msg=reinterpret_cast<SIMCONNECT_RECV_SIMOBJECT_DATA*>(info);
+        if(live && msg->dwRequestID==ModelSample && msg->dwDefineCount==1 &&
+           reinterpret_cast<BYTE*>(&msg->dwData)+sizeof(model)<=reinterpret_cast<BYTE*>(info)+length) {
+            memcpy(model,&msg->dwData,sizeof(model));
+            model[sizeof(model)-1]=0;
+            modelUpdated=GetTickCount64();
+        }
         if(live && msg->dwRequestID==Identity && msg->dwDefineCount==3 &&
            reinterpret_cast<BYTE*>(&msg->dwData)+sizeof(aircraft)<=reinterpret_cast<BYTE*>(info)+length) {
             memcpy(&aircraft,&msg->dwData,sizeof(aircraft));updated=GetTickCount64();
@@ -77,8 +86,12 @@ API int gs_aircraft(AircraftInfo* out){
     if(!updated || GetTickCount64()-updated>3000) return 0;
     *out=aircraft; return 1;
 }
+API const char* gs_model(){
+    return modelUpdated && GetTickCount64()-modelUpdated<=3000 ? model : "";
+}
 API void gs_close(){
-    updated=0;
+    shotMapped=false;
+    updated=modelUpdated=0;
     if(conn) SimConnect_Close(conn);
     conn=nullptr;
     live=held=armed=triggered=failed=reset=received=false;
@@ -96,6 +109,9 @@ API int gs_open(const char* chord){
        SUCCEEDED(SimConnect_AddToDataDefinition(conn,Aircraft,"ATC FLIGHT NUMBER","NULL",SIMCONNECT_DATATYPE_STRING32)) &&
        SUCCEEDED(SimConnect_AddToDataDefinition(conn,Aircraft,"SIM ON GROUND","Bool",SIMCONNECT_DATATYPE_INT32)))
         SimConnect_RequestDataOnSimObject(conn,Identity,Aircraft,SIMCONNECT_OBJECT_ID_USER,SIMCONNECT_PERIOD_SECOND);
+    // A missing model must not invalidate the registration or the position.
+    if(SUCCEEDED(SimConnect_AddToDataDefinition(conn,Model,"ATC MODEL","NULL",SIMCONNECT_DATATYPE_STRING128)))
+        SimConnect_RequestDataOnSimObject(conn,ModelSample,Model,SIMCONNECT_OBJECT_ID_USER,SIMCONNECT_PERIOD_SECOND);
     SimConnect_SubscribeToSystemEvent(conn,Start,"SimStart");
     SimConnect_SubscribeToSystemEvent(conn,Stop,"SimStop");
     SimConnect_SubscribeToSystemEvent(conn,Loaded,"FlightLoaded");
@@ -127,6 +143,18 @@ API int gs_poll(int enable,int request, Triple* result) {
     return flags;
 }
 API int gs_focused(){return focused(GetForegroundWindow());}
+
+// Called only from the SimConnect dispatcher thread. This event takes no
+// resolution or UI parameters. Success means sent, not that a file was saved.
+API int gs_native_shot(){
+    if(!conn || !live || !focused(GetForegroundWindow(),true))return 0;
+    if(!shotMapped){
+        if(FAILED(SimConnect_MapClientEventToSimEvent(conn,NativeShot,"CAPTURE_SCREENSHOT")))return -1;
+        shotMapped=true;
+    }
+    return SUCCEEDED(SimConnect_TransmitClientEvent(conn,SIMCONNECT_OBJECT_ID_USER,NativeShot,0,
+        SIMCONNECT_GROUP_PRIORITY_HIGHEST,SIMCONNECT_EVENT_FLAG_GROUPID_IS_PRIORITY)) ? 1 : -2;
+}
 
 // AdvancedColorEnabled can also mean wide-gamut SDR. Inspect the active output
 // color space, including displays attached to a secondary GPU.

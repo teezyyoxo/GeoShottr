@@ -18,6 +18,7 @@ REFS = (
     "sim/flightmodel/failures/onground_any",
     *(f"sim/aircraft/view/acf_tailnum[{i}]" for i in range(21)),
     "sim/version/xplane_internal_version",
+    *(f"sim/aircraft/view/acf_ICAO[{i}]" for i in range(4)),
 )
 VERSION_REF = REFS.index("sim/version/xplane_internal_version")
 
@@ -40,22 +41,26 @@ def parse_rref(data):
     return {k: v for k, v in struct.iter_unpack("<if", data[5:]) if 0 <= k < len(REFS)}
 
 
-def xp_aircraft(parts, now):
-    def value(k):
-        stamp, v = parts.get(k, (-10, -1))
-        return int(v) if now - stamp < 2 and 0 <= v < 128 and int(v) == v else -1
+def xp_value(parts, now, k):
+    stamp, v = parts.get(k, (-10, -1))
+    return int(v) if now - stamp < 2 and 0 <= v < 128 and int(v) == v else -1
 
-    tail = ""
-    for k in range(4, 4 + 21):
-        v = value(k)
+
+def xp_text(parts, now, start, length):
+    result = ""
+    for k in range(start, start + length):
+        v = xp_value(parts, now, k)
         if v < 0:
-            tail = ""
-            break
+            return ""
         if not v:
             break
-        tail += chr(v)
-    ground = value(3)
-    return tail, bool(ground) if ground in (0, 1) else None
+        result += chr(v)
+    return result
+
+
+def xp_aircraft(parts, now):
+    ground = xp_value(parts, now, 3)
+    return xp_text(parts, now, 4, 21), bool(ground) if ground in (0, 1) else None
 
 
 def xplane(engine):
@@ -139,6 +144,7 @@ def xplane(engine):
                         tail=tail,
                         on_ground=ground,
                         edition=engine.detected["xp"],
+                        aircraft=xp_text(details, now, VERSION_REF + 1, 4),
                     )
                 except ValueError:
                     batch.clear()
@@ -200,6 +206,8 @@ def plugin(e, port=49736):
                 edition = xp_edition(e.config, root)
                 if edition == "xp":
                     edition = e.detected["xp"] or "xp"
+                recent = e.positions.nearest("xp")
+                same_aircraft = recent and recent.edition == edition and tail and tail == recent.tail
                 fix = Fix(
                     "xp",
                     float(lat),
@@ -208,6 +216,7 @@ def plugin(e, port=49736):
                     tail=tail,
                     on_ground=ground,
                     edition=edition if edition != "xp" else "",
+                    aircraft=recent.aircraft if same_aircraft else "",
                 )
                 output = (Path(root) / "Output").resolve()
                 match = (

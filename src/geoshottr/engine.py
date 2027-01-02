@@ -310,13 +310,17 @@ class Engine:
                     self.stop.wait(0.15)
                     if not before[1] or before != identity(job.path):
                         raise Incomplete("Source is still being written")
+                make, model = self.config.camera()
                 export(
                     job.path,
                     job.fix,
                     dest,
                     mode=job.mode or self.config.mode,
                     template=self.config.template,
-                    model=self.config.model,
+                    model=model,
+                    make=make,
+                    captions=self.config.captions,
+                    caption_template=self.config.caption_template,
                     private=self.config.private,
                     places=self.config.places,
                     replace=self.config.replace,

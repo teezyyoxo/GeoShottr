@@ -24,8 +24,9 @@ def test_place(tmp_path, lat, lon, label):
     for p in export(src, Fix("xp", lat, lon, 100), mode="both"):
         with Image.open(p) as im:
             exif = im.getexif()
-            assert exif[270] == label
+            assert exif[270].splitlines()[0] == label
+            assert exif[270].splitlines()[-1] == "X-Plane"
             assert bytes(exif[40091]).decode("utf-16le").rstrip("\0") == label
     [other] = export(src, Fix("xp", lat, lon, 100), places=False)
     with Image.open(other) as im:
-        assert 270 not in im.getexif() and 40091 not in im.getexif()
+        assert label not in im.getexif()[270] and 40091 not in im.getexif()

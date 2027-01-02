@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QKeySequenceEdit,
@@ -31,7 +33,9 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
@@ -47,10 +51,13 @@ from PySide6.QtWidgets import (
 from . import DISPLAY_VERSION as VERSION
 from . import ROOT, addons, config, startup
 from .build_info import BUILD_ID, REPOSITORY
+from .captions import DEFAULT_CAPTION, FIELDS, validate_caption
 from .controls import Dropdown, Keycaps, glyph, text_style
 from .domain import Fix
 from .export import filename
 from .folderguide import FolderGuide
+from .photo_metadata import caption
+from .photo_preview import PhotoPreviews, sample_photo
 from .simulators import FAMILIES, SHORT, TITLES, matches, supported
 from .updates import Updater
 
@@ -1203,10 +1210,330 @@ def prepare_output(cfg):
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=folder):
         pass
+    if sys.platform == "win32" and cfg.msfs2024_capture == "devmode" and cfg.allows("msfs2024"):
+        config.native_inbox(cfg.native_folder).mkdir(parents=True, exist_ok=True)
+
+
+class CaptureChoice(QRadioButton):
+    """One keyboard-selectable option, including its explanation."""
+
+    def __init__(self, name, description, default):
+        super().__init__()
+        self.setObjectName("captureChoice")
+        self.setAccessibleName(name + (" (GeoShottr default)" if default else ""))
+        self.setAccessibleDescription(description)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self.content = QVBoxLayout(self)
+        self.content.setContentsMargins(34, 10, 10, 10)
+        self.content.setSpacing(4)
+        heading = QHBoxLayout()
+        title = QLabel(name)
+        text_style(title, "section")
+        heading.addWidget(title)
+        if default:
+            badge = QLabel("GeoShottr default")
+            text_style(badge, "count")
+            heading.addWidget(badge)
+        heading.addStretch()
+        self.content.addLayout(heading)
+        details = QLabel(description)
+        text_style(details, "muted")
+        details.setWordWrap(True)
+        self.content.addWidget(details, 1, Qt.AlignmentFlag.AlignTop)
+        for label in self.findChildren(QLabel):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
+
+
+class NativeOptions(QDialog):
+    methods = {
+        "window": ("Window", "One press at window resolution. Best for everyday shots and HDR."),
+        "simconnect": (
+            "Native · Current view",
+            "One press for a simulator BMP.\nNo size or UI controls.",
+        ),
+        "devmode": ("Native · DevMode PNG", "Choose up to 8K or hide the UI.\nSave manually in MSFS."),
+    }
+
+    def __init__(self, parent, mode, size, folder):
+        super().__init__(parent)
+        self.setWindowTitle("Capture Type · Microsoft Flight Simulator 2024")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(11)
+        options = QHBoxLayout()
+        options.setSpacing(8)
+        self.choices = {}
+        for key, (name, description) in self.methods.items():
+            choice = CaptureChoice(name, description, key == config.Settings.msfs2024_capture)
+            options.addWidget(choice, 1)
+            self.choices[key] = choice
+        layout.addLayout(options)
+        shortcut = parent.key.keySequence().toString()
+        toolbar = parent.panel.isChecked() and "msfs2024" in parent.cfg.plugins
+        if shortcut:
+            self.trigger = f"Press {shortcut}" + (" or use the toolbar" if toolbar else "")
+        else:
+            self.trigger = (
+                "Use the toolbar" if toolbar else "Set a shortcut in Settings → Capture and press it"
+            )
+        self.direct = parent.direct.isChecked()
+        self.output = {
+            "png": "one tagged PNG",
+            "both": "two tagged files (PNG and JPEG)",
+            "jpeg": "one tagged JPEG",
+        }[parent.mode.currentData()]
+        self.title = QLabel()
+        text_style(self.title, "section")
+        layout.addWidget(self.title)
+        self.form = self.devmode_form(folder)
+        layout.addLayout(self.form)
+        self.instructions = QLabel()
+        self.instructions.setWordWrap(True)
+        self.instructions.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.instructions)
+        layout.addStretch()
+        layout.addLayout(self.capture_notes())
+        actions = QHBoxLayout()
+        save = QLabel("Click Apply, then Save in Settings.")
+        text_style(save, "muted")
+        actions.addWidget(save)
+        actions.addStretch()
+        actions.addWidget(button("Cancel", self.reject))
+        actions.addWidget(button("Apply", self.accept, True))
+        layout.addLayout(actions)
+        # Size once for the longest DevMode instructions so changing modes won't move the dialog.
+        self.choices["devmode"].setChecked(True)
+        self.refresh()
+        self.ensurePolished()
+        margins = layout.contentsMargins()
+        card = max(b.content.minimumSize().width() for b in self.choices.values())
+        count = len(self.choices)
+        width = max(
+            774, margins.left() + margins.right() + card * count + options.spacing() * (count - 1)
+        )
+        self.setMinimumSize(width, layout.heightForWidth(width))
+        self.resize(self.minimumSize())
+        self.size_choice.setCurrentIndex(self.size_choice.findData(size))
+        self.choices[mode].setChecked(True)
+        self.refresh()
+        for choice in self.choices.values():
+            choice.clicked.connect(self.refresh)
+        self.size_choice.currentIndexChanged.connect(self.refresh)
+
+    def devmode_form(self, folder):
+        self.size_choice = combo(
+            {
+                key: (f"{key.upper()} · {dims[0]} × {dims[1]}" if dims else "Original · any size")
+                for key, dims in config.NATIVE_SIZES.items()
+            },
+            "original",
+        )
+        self.folder = QLineEdit(folder or str(config.native_inbox("")))
+        self.folder.setAccessibleName("DevMode source folder")
+        copy = button(
+            "",
+            lambda: QApplication.clipboard().setText(
+                str(config.native_inbox(self.folder.text().strip()))
+            ),
+        )
+        copy.setObjectName("copyPath")
+        copy.setIcon(QIcon(glyph("copy")))
+        copy.setToolTip("Copy the folder path to paste into the MSFS save dialog")
+        copy.setAccessibleName("Copy DevMode folder path")
+        self.size_choice.setAccessibleName("Required DevMode PNG size")
+        form = QFormLayout()
+        form.setVerticalSpacing(9)
+        size_hint = QLabel("Choose the size in MSFS. GeoShottr checks it without upscaling.")
+        size_hint.setWordWrap(True)
+        text_style(size_hint, "muted")
+        form.addRow("Required size", row(self.size_choice, size_hint))
+        form.addRow("Save PNGs in", row(self.folder, copy, button("Browse…", self.browse)))
+        return form
+
+    def capture_notes(self):
+        notes = QGridLayout()
+        notes.setHorizontalSpacing(16)
+        notes.setVerticalSpacing(7)
+        self.files = QLabel()
+        self.position = QLabel()
+        self.hdr = QLabel()
+        self.reshade = QLabel()
+        restart = QLabel(
+            "No simulator restart needed to switch modes. Restart MSFS after a toolbar install or update."
+        )
+        for i, (name, detail) in enumerate(
+            (
+                ("Files saved", self.files),
+                ("GPS position", self.position),
+                ("HDR", self.hdr),
+                ("ReShade", self.reshade),
+                ("Restart", restart),
+            )
+        ):
+            detail.setWordWrap(True)
+            text_style(detail, "muted")
+            notes.addWidget(QLabel(name), i, 0, Qt.AlignmentFlag.AlignTop)
+            notes.addWidget(detail, i, 1)
+        notes.setColumnStretch(1, 1)
+        return notes
+
+    @property
+    def method(self):
+        return next(key for key, choice in self.choices.items() if choice.isChecked())
+
+    def browse(self):
+        path = QFileDialog.getExistingDirectory(
+            self, "MSFS 2024 DevMode screenshots", self.folder.text()
+        )
+        if path:
+            self.folder.setText(str(Path(path)))
+
+    def refresh(self):
+        mode = self.method
+        for i in (0, 1):
+            self.form.setRowVisible(i, mode == "devmode")
+        if mode == "devmode":
+            key = self.size_choice.currentData()
+            size = "any size" if key == "original" else key.upper()
+            self.title.setText("Set up a guided screenshot in Developer Mode")
+            self.instructions.setText(
+                "1. Enable Developer Mode in MSFS. Use a folder separate from output and monitored folders.\n"
+                f"2. {self.trigger} to prepare a shot. You have 90 seconds to save it.\n"
+                f"3. In Tools → Screenshot, choose {size} without UI for a clean shot. Save one new PNG in the folder above."
+            )
+            self.position.setText("GeoShottr uses the aircraft position when MSFS creates the PNG.")
+        elif mode == "simconnect":
+            self.title.setText("Let the simulator take the shot")
+            self.instructions.setText(
+                f"{self.trigger} during a flight. MSFS chooses the resolution. The simulator UI may appear.\n\n"
+                "GeoShottr waits 12 seconds for one new BMP in Pictures or Documents\\Pictures. "
+                "Avoid saving other BMPs there during that time.\n\n"
+                "If MSFS produces no file, try Window or DevMode PNG. GeoShottr won’t switch modes on its own."
+            )
+            self.position.setText(
+                "GeoShottr uses the aircraft position when it asks MSFS for the shot."
+            )
+        else:
+            self.title.setText("Capture the simulator window as displayed")
+            setup = (
+                ""
+                if self.direct
+                else "Enable shortcut and toolbar capture in Settings → Capture first. "
+            )
+            self.instructions.setText(
+                f"{setup}Keep MSFS in the foreground during a flight. {self.trigger}.\n\n"
+                "GeoShottr uses the window’s output resolution. An 8K render displayed at 4K produces a 4K screenshot.\n\n"
+                "Visible menus and overlays may appear. Choose DevMode PNG for 8K or to hide the simulator UI."
+            )
+            self.position.setText("GeoShottr matches the aircraft position to the captured frame.")
+        if mode == "window":
+            self.files.setText(f"GeoShottr saves {self.output} with no extra original.")
+            self.hdr.setText(
+                "Enable Windows HDR and choose PNG or PNG + JPEG in Settings → Capture. JPEG is always SDR."
+            )
+            effects = "Window capture may include ReShade."
+        else:
+            source = "PNG" if mode == "devmode" else "BMP"
+            files = f"GeoShottr keeps the original {source} and saves {self.output}."
+            if not self.direct:
+                files += " Saving enables direct capture."
+            self.files.setText(files)
+            self.hdr.setText(
+                "Native HDR is not guaranteed. For HDR, use Window with PNG and enable Windows HDR."
+            )
+            effects = "Native shots may omit ReShade."
+        self.reshade.setText(
+            effects + " To keep effects, use ReShade’s key and monitor its PNG folder."
+        )
+
+
+class CaptionEditor(QDialog):
+    def __init__(self, parent, template, kind, places):
+        super().__init__(parent)
+        self.setWindowTitle("Customize flight caption")
+        self.setObjectName("captionEditor")
+        self.resize(740, 480)
+        self.kind, self.places = kind, places
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 15, 18, 15)
+        layout.setSpacing(10)
+        panes = QGridLayout()
+        panes.setHorizontalSpacing(14)
+        layout.addLayout(panes, 1)
+        self.editor = QPlainTextEdit(template)
+        self.preview = QPlainTextEdit()
+        self.preview.setReadOnly(True)
+        self.preview.setPlaceholderText("No caption for this sample flight")
+        for col, (title, pane) in enumerate(
+            (("Your template", self.editor), ("Live preview · Sample flight", self.preview))
+        ):
+            label = QLabel(title)
+            text_style(label, "section")
+            pane.setAccessibleName(title)
+            pane.setTabChangesFocus(True)
+            panes.addWidget(label, 0, col)
+            panes.addWidget(pane, 1, col)
+            panes.setColumnStretch(col, 1)
+        help_text = QLabel(
+            "Type your own text or insert a detail at the cursor. "
+            "If a detail is missing, GeoShottr skips its entire line."
+        )
+        help_text.setWordWrap(True)
+        text_style(help_text, "muted")
+        layout.addWidget(help_text)
+        buttons = QGridLayout()
+        buttons.setSpacing(6)
+        for i, (key, (name, _)) in enumerate(FIELDS.items()):
+            token = "{" + key + "}"
+            add = button(name, partial(self.insert, token))
+            add.setToolTip("Insert " + token)
+            add.setAutoDefault(False)
+            buttons.addWidget(add, i // 4, i % 4)
+        layout.addLayout(buttons)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        text_style(self.status, "small")
+        layout.addWidget(self.status)
+        actions = QHBoxLayout()
+        actions.addWidget(button("Restore default", lambda: self.editor.setPlainText(DEFAULT_CAPTION)))
+        actions.addStretch()
+        actions.addWidget(button("Cancel", self.reject))
+        self.apply = button("Apply", self.accept, True)
+        actions.addWidget(self.apply)
+        layout.addLayout(actions)
+        self.editor.textChanged.connect(self.refresh)
+        self.refresh()
+
+    def insert(self, token):
+        self.editor.insertPlainText(token)
+        self.editor.setFocus()
+
+    def refresh(self):
+        template = self.editor.toPlainText()
+        try:
+            validate_caption(template)
+        except ValueError as error:
+            self.apply.setEnabled(False)
+            self.status.setText(str(error))
+            self.preview.clear()
+            return
+        self.apply.setEnabled(True)
+        self.status.setText(
+            f"{len(template)} / 512 characters   ·   {self.editor.blockCount()} / 12 lines"
+            "      The photo stores the full template, including skipped lines."
+        )
+        self.preview.setPlainText(caption(sample_photo(self.kind, self.places, template)))
 
 
 class Preferences(QDialog):
     switches = (
+        "camera_make_enabled",
+        "camera_model_enabled",
+        "captions",
         "minimized",
         "tray",
         "notify",
@@ -1228,6 +1555,7 @@ class Preferences(QDialog):
         self.cfg = deepcopy(settings)
         layout = QVBoxLayout(self)
         tabs = QTabWidget()
+        tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 9px 10px; }")
         layout.addWidget(tabs)
         general = QWidget()
         tabs.addTab(general, "General")
@@ -1284,7 +1612,9 @@ class Preferences(QDialog):
         self.key = QKeySequenceEdit(QKeySequence.fromString(settings.shortcut), capture)
         if sys.platform == "win32":
             form.addRow(self.direct)
-            form.addRow(QLabel("With Windows HDR on, PNG keeps HDR. JPEG and previews use SDR."))
+            form.addRow(
+                QLabel("Window capture supports HDR PNG. For MSFS 2024 native shots, see Experimental.")
+            )
             self.keys = row(
                 shortcut_field(self.key, "Capture shortcut"),
                 button("Clear", self.key.clear),
@@ -1332,10 +1662,6 @@ class Preferences(QDialog):
         meta.addRow("Filename", self.template)
         meta.addRow(QLabel("Use {name}, {sim}, {date} or {time}. Times use UTC."))
         meta.addRow("Preview", self.preview)
-        self.model = QLineEdit(settings.model)
-        self.model.setPlaceholderText("Leave blank to preserve existing information")
-        self.model.setMaxLength(80)
-        meta.addRow("Camera model", self.model)
         self.feet = check("Display altitude in feet (EXIF always uses meters)", settings.feet)
         self.private = check("Remove Game DVR text fields from PNG copies", settings.private)
         self.replace = check("Replace existing GPS in new copies", settings.replace)
@@ -1399,6 +1725,7 @@ class Preferences(QDialog):
         self.flight_options = FlightOptions(settings)
         tabs.addTab(self.flight_options, "Flights")
         tabs.addTab(self.updates_tab(), "Updates")
+        tabs.addTab(self.experimental_tab(settings), "Experimental")
         tabs.addTab(self.about_tab(), "About")
         self.save_preset = check("Save as my defaults", False)
         self.save_preset.setToolTip(
@@ -1418,13 +1745,201 @@ class Preferences(QDialog):
         layout.addWidget(row(personal, controls))
         tabs.currentChanged.connect(lambda i: personal.setVisible(tabs.tabText(i) != "About"))
 
+    def experimental_tab(self, settings):
+        page = QWidget()
+        stack = QVBoxLayout(page)
+        stack.setContentsMargins(14, 9, 14, 12)
+        stack.setSpacing(10)
+        stack.addWidget(self.capture_section(page))
+        self.fill_capture(settings)
+        layout = QHBoxLayout()
+        stack.addLayout(layout, 1)
+        layout.setSpacing(21)
+        controls = QVBoxLayout()
+        controls.setSpacing(7)
+        layout.addLayout(controls, 9)
+        title = QLabel("Camera information")
+        text_style(title, "section")
+        controls.addWidget(title)
+        hint = QLabel("Choose fields for new captures. Edits keep existing camera details.")
+        hint.setWordWrap(True)
+        text_style(hint, "muted")
+        controls.addWidget(hint)
+        self.camera_make_enabled = check("Make", settings.camera_make_enabled)
+        self.camera_model_enabled = check("Model", settings.camera_model_enabled)
+        self.camera_make = QLineEdit(settings.camera_make)
+        self.model = QLineEdit(settings.model)
+        for switch, control, guidance in (
+            (self.camera_make_enabled, self.camera_make, "use the simulator name if blank"),
+            (
+                self.camera_model_enabled,
+                self.model,
+                "any camera make and model,\ne.g., “iPhone 23 Pro Max” or “Sony a7rIV”",
+            ),
+        ):
+            # Keep the explicit line breaks so Settings can size itself for the chosen font.
+            label = QLabel(f"({guidance})")
+            text_style(label, "muted")
+            line = QHBoxLayout()
+            line.setSpacing(6)
+            line.addWidget(switch)
+            line.addWidget(label, 1)
+            line.setAlignment(switch, Qt.AlignmentFlag.AlignTop)
+            controls.addLayout(line)
+            control.setMaxLength(80)
+            control.setAccessibleName("Camera " + switch.text().lower())
+            control.setAccessibleDescription(guidance)
+            controls.addWidget(control)
+            switch.toggled.connect(self.preview_camera)
+        preset = button("Use GeoShottr 1.x preset", self.camera_preset)
+        preset.setToolTip(
+            "Turns on Make and Model. Make follows the simulator name.\n"
+            f"Model becomes {config.LEGACY_CAMERA_MODEL}. Your caption stays unchanged.\n"
+            "Click Save to apply."
+        )
+        preset.setAccessibleDescription(preset.toolTip())
+        controls.addWidget(preset, 0, Qt.AlignmentFlag.AlignLeft)
+        controls.addSpacing(4)
+        self.caption_template = settings.caption_template
+        self.captions = check("Add a flight caption", settings.captions)
+        self.customize = button("Customize…", self.customize_caption)
+        self.customize.setAccessibleName("Customize flight caption")
+        row = QHBoxLayout()
+        row.addWidget(self.captions)
+        row.addStretch()
+        row.addWidget(self.customize)
+        controls.addLayout(row)
+        note = QLabel(
+            "Turning captions off keeps GPS. For a private copy, uncheck Keep EXIF on export."
+        )
+        note.setWordWrap(True)
+        text_style(note, "muted")
+        controls.addWidget(note)
+        controls.addStretch()
+        self.preview_hint = QLabel()
+        self.preview_hint.setWordWrap(True)
+        text_style(self.preview_hint, "muted")
+        controls.addWidget(self.preview_hint)
+
+        self.photo_previews = PhotoPreviews()
+        layout.addWidget(self.photo_previews, 10)
+        self.captions.toggled.connect(self.preview_camera)
+        self.model.textChanged.connect(self.preview_camera)
+        self.camera_make.textChanged.connect(self.preview_camera)
+        self.places.toggled.connect(self.preview_camera)
+        self.sim.currentIndexChanged.connect(self.preview_camera)
+        self.preview_camera()
+        return page
+
+    def capture_section(self, page):
+        section = QFrame(page)
+        section.setObjectName("captureType")
+        section.setVisible(sys.platform == "win32")
+        line = QHBoxLayout(section)
+        line.setContentsMargins(0, 0, 0, 8)
+        line.setSpacing(12)
+        description = QVBoxLayout()
+        description.setSpacing(3)
+        heading = QHBoxLayout()
+        heading.setSpacing(6)
+        title = QLabel("Capture Type")
+        text_style(title, "section")
+        scope = QLabel("(Microsoft Flight Simulator 2024 only)")
+        text_style(scope, "muted")
+        section.setAccessibleName(f"{title.text()} {scope.text()}")
+        heading.addWidget(title, 0, Qt.AlignmentFlag.AlignBaseline)
+        heading.addWidget(scope, 0, Qt.AlignmentFlag.AlignBaseline)
+        heading.addStretch()
+        description.addLayout(heading)
+        self.capture_summary = QLabel()
+        self.capture_summary.setWordWrap(True)
+        text_style(self.capture_summary, "muted")
+        description.addWidget(self.capture_summary)
+        line.addLayout(description, 1)
+        self.capture_options = button("Change…", self.customize_capture)
+        self.capture_options.setAccessibleName("Change Microsoft Flight Simulator 2024 capture type")
+        line.addWidget(self.capture_options)
+        return section
+
+    def fill_capture(self, settings):
+        self.msfs2024_capture = settings.msfs2024_capture
+        self.native_folder = settings.native_folder
+        self.native_size = settings.native_size
+        self.capture_options.setEnabled("msfs2024" in settings.enabled)
+        self.capture_options.setToolTip(
+            "Choose how Microsoft Flight Simulator 2024 takes screenshots. No sim restart needed."
+            if "msfs2024" in settings.enabled
+            else "Enable Microsoft Flight Simulator 2024 in setup."
+        )
+        self.capture_label()
+
+    def capture_label(self):
+        if not self.capture_options.isEnabled():
+            text = "Enable Microsoft Flight Simulator 2024 in setup to switch from Window (GeoShottr default)."
+        elif self.msfs2024_capture == "devmode":
+            size = "Original" if self.native_size == "original" else self.native_size.upper()
+            text = f"Native · DevMode PNG · {size}   ·   Window is the GeoShottr default."
+        elif self.msfs2024_capture == "simconnect":
+            text = "Native · Current view · BMP   ·   Window is the GeoShottr default."
+        else:
+            text = "Window (GeoShottr default) · SDR / HDR"
+        self.capture_summary.setText(text)
+        self.capture_options.setAccessibleDescription(text)
+
+    def customize_capture(self):
+        dialog = NativeOptions(self, self.msfs2024_capture, self.native_size, self.native_folder)
+        if dialog.exec():
+            self.msfs2024_capture = dialog.method
+            self.native_size = dialog.size_choice.currentData()
+            self.native_folder = dialog.folder.text().strip()
+            if self.msfs2024_capture != "window":
+                self.direct.setChecked(True)
+            self.capture_label()
+        dialog.deleteLater()
+
+    def camera_preset(self):
+        self.camera_make.clear()
+        self.model.setText(config.LEGACY_CAMERA_MODEL)
+        self.camera_make_enabled.setChecked(True)
+        self.camera_model_enabled.setChecked(True)
+
+    def sample_simulator(self):
+        selector = self.sim.currentData() or "auto"
+        return next((k for k in self.cfg.enabled if matches(selector, k)), supported()[0])
+
+    def customize_caption(self):
+        dialog = CaptionEditor(
+            self, self.caption_template, self.sample_simulator(), self.places.isChecked()
+        )
+        if dialog.exec():
+            self.caption_template = dialog.editor.toPlainText()
+            self.preview_camera()
+        dialog.deleteLater()
+
+    def preview_camera(self):
+        self.camera_make.setEnabled(self.camera_make_enabled.isChecked())
+        self.model.setEnabled(self.camera_model_enabled.isChecked())
+        self.customize.setEnabled(self.captions.isChecked())
+        make = self.camera_make.text().strip() if self.camera_make_enabled.isChecked() else None
+        model = self.model.text().strip() if self.camera_model_enabled.isChecked() else ""
+        if any(not value.isascii() or not value.isprintable() for value in (make or "", model)):
+            self.preview_hint.setText("Use printable ASCII characters for EXIF camera fields.")
+            return
+        self.preview_hint.setText("Sample flight · Each app may display different details.")
+        self.photo_previews.display(
+            self.sample_simulator(),
+            make,
+            model,
+            self.places.isChecked(),
+            self.captions.isChecked(),
+            self.caption_template,
+        )
+
     def update_capture_controls(self, settings):
         if sys.platform != "win32":
             return
         msfs = " and ".join(SHORT[k] for k in settings.enabled if k.startswith("msfs"))
-        self.direct.setText(
-            f"Enable window capture in {msfs or FAMILIES['msfs']} (automatic SDR / HDR)"
-        )
+        self.direct.setText(f"Enable shortcut and toolbar capture in {msfs or FAMILIES['msfs']}")
         self.direct.setEnabled(bool(msfs))
         self.keys.setEnabled(bool(msfs))
 
@@ -1602,18 +2117,20 @@ class Preferences(QDialog):
         for name in ("sim", "mode", "theme", "updates"):
             box = getattr(self, name)
             box.setCurrentIndex(box.findData(getattr(preset, name)))
-        for name in ("dest", "template", "model"):
+        for name in ("dest", "template", "model", "camera_make"):
             getattr(self, name).setText(getattr(preset, name))
         for name in ("port", "history"):
             getattr(self, name).setValue(getattr(preset, name))
         for name in self.switches:
             getattr(self, name).setChecked(getattr(preset, name))
         self.family.setCurrentIndex(max(0, self.family.findData(preset.font)))
+        self.caption_template = preset.caption_template
+        self.fill_capture(preset)
+        self.preview_camera()
 
     def preview_name(self):
         try:
-            selector = self.sim.currentData() or "auto"
-            kind = next((k for k in self.cfg.enabled if matches(selector, k)), supported()[0])
+            kind = self.sample_simulator()
             sample = Fix("msfs" if kind.startswith("msfs") else "xp", 0, 0, 0, edition=kind)
             self.preview.setText(filename("Screenshot", self.template.text(), sample) + ".png")
         except ValueError:
@@ -1692,13 +2209,17 @@ class Preferences(QDialog):
                 )
         for key in ("sim", "mode", "theme", "updates"):
             setattr(cfg, key, getattr(self, key).currentData())
-        for key in ("dest", "template", "model"):
+        for key in ("dest", "template", "model", "camera_make"):
             setattr(cfg, key, getattr(self, key).text().strip())
         for key in ("port", "history"):
             setattr(cfg, key, getattr(self, key).value())
         for key in (*self.switches, "startup", "use_defaults"):
             setattr(cfg, key, getattr(self, key).isChecked())
         cfg.font = self.family.currentData() or "Zalando Sans"
+        cfg.caption_template = self.caption_template
+        cfg.msfs2024_capture = self.msfs2024_capture
+        cfg.native_size = self.native_size
+        cfg.native_folder = self.native_folder
         cfg.dest = cfg.dest or str(config.suggested_output())
         return cfg
 

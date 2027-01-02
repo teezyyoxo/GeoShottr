@@ -33,6 +33,17 @@ def aircraft(tail, flight):
     return f"Tail {tail or 'unknown'}" + (f"   ·   {flight}" if flight else "")
 
 
+def aircraft_name(value: str) -> str:
+    """Accept display names and ICAO codes, excluding simulator localization tokens."""
+    name = " ".join(value.partition("\0")[0].split())
+    token = re.fullmatch(r"(?:TT:)?ATCCOM\.AC_MODEL_([A-Z0-9]{2,6})\.0\.text", name)
+    if token:
+        return token[1]
+    if name.upper() in {"NONE", "UNKNOWN", "N/A", "NULL", "0"} or name.startswith(("TT:", "ATCCOM.")):
+        return ""
+    return name if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .+()&/'-]{0,79}", name) else ""
+
+
 @dataclass(frozen=True)
 class Fix:
     sim: str
@@ -46,10 +57,14 @@ class Fix:
     flight: str = ""
     on_ground: bool | None = None
     leg: str = field(default="", compare=False)
+    aircraft: str = ""
+    origin: str = ""
+    destination: str = ""
 
     def __post_init__(self):
         object.__setattr__(self, "tail", identifier(self.tail))
         object.__setattr__(self, "flight", identifier(self.flight, 12))
+        object.__setattr__(self, "aircraft", aircraft_name(self.aircraft))
         if not (-90 <= self.lat <= 90 and -180 <= self.lon <= 180 and abs(self.metres) < 1_000_000):
             raise ValueError("Invalid aircraft position")
 

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import platformdirs
 
+from .captions import DEFAULT_CAPTION, validate_caption
 from .simulators import FAMILIES, TITLES, matches, supported
 
 DATA = Path(
@@ -20,6 +21,12 @@ LOGS = (
     else Path(platformdirs.user_log_dir("GeoShottr", appauthor=False))
 )
 SETTINGS = DATA / "settings.json"
+LEGACY_CAMERA_MODEL = "iPhone 19 Pro Max"
+NATIVE_SIZES = {"8k": (7680, 4320), "4k": (3840, 2160), "2k": (1920, 1080), "original": None}
+
+
+def native_inbox(folder: str) -> Path:
+    return Path(folder) if folder else Path(platformdirs.user_pictures_dir()) / "MSFS 2024 Screenshots"
 
 
 def suggested_output():
@@ -116,7 +123,12 @@ class Settings:
     mode: str = "png"
     dest: str = ""
     template: str = "{name}"
-    model: str = ""
+    camera_make_enabled: bool = False
+    camera_model_enabled: bool = False
+    captions: bool = True
+    caption_template: str = DEFAULT_CAPTION
+    camera_make: str = ""
+    model: str = LEGACY_CAMERA_MODEL
     private: bool = False
     replace: bool = False
     places: bool = True
@@ -126,6 +138,9 @@ class Settings:
     xp_shortcuts: dict[str, str] = field(default_factory=dict)
     show_capture_panel: bool = True
     direct: bool = True
+    msfs2024_capture: str = "window"
+    native_size: str = "8k"
+    native_folder: str = ""
     panel: bool = True
     port: int = 49000
     tray: bool = True
@@ -150,6 +165,24 @@ class Settings:
 
     def allows(self, kind):
         return kind in self.enabled and matches(self.sim, kind)
+
+    @classmethod
+    def from_saved(cls, values):
+        # Earlier builds enabled the override by entering a model in Metadata.
+        if not isinstance(values, dict):
+            raise ValueError("Invalid settings")
+        values = values.copy()
+        if "camera_model_enabled" not in values:
+            values["camera_model_enabled"] = bool(values.get("model"))
+            values["model"] = values.get("model") or LEGACY_CAMERA_MODEL
+        return cls(**values).validate()
+
+    def camera(self):
+        # None skips Make, while an enabled, blank Make follows the simulator.
+        return (
+            self.camera_make.strip() if self.camera_make_enabled else None,
+            self.model.strip() if self.camera_model_enabled else "",
+        )
 
     def active(self, provider):
         return [k for k in self.enabled if matches(provider, k) and self.allows(k)]
@@ -199,8 +232,15 @@ class Settings:
             or any(not isinstance(p, str) or not Path(p).is_absolute() for p in self.library)
         ):
             raise ValueError("Invalid font or gallery folder")
-        if not self.model.isascii():
-            raise ValueError("Camera model must be ASCII")
+        validate_caption(self.caption_template)
+        if self.camera_model_enabled and not self.model.strip():
+            raise ValueError("Enter a model in Experimental or uncheck Model.")
+        if any(
+            len(v) > 80 or not v.isascii() or not v.isprintable()
+            for v in self.camera()
+            if v is not None
+        ):
+            raise ValueError("Use up to 80 printable ASCII characters for the camera make and model.")
         chord(self.shortcut)
         if any(
             kind not in ("xp11", "xp12") or not isinstance(keys, str) or len(keys) > 100
@@ -209,6 +249,11 @@ class Settings:
             raise ValueError("Invalid X-Plane shortcut display")
         if self.dest and not Path(self.dest).is_absolute():
             raise ValueError("Choose an absolute output path")
+        if (
+            self.msfs2024_capture not in ("window", "simconnect", "devmode")
+            or self.native_size not in NATIVE_SIZES
+        ):
+            raise ValueError("Choose a valid MSFS 2024 capture method and size.")
         seen = set()
         for path, sim, pattern in self.folders:
             if (
@@ -230,6 +275,15 @@ class Settings:
             ):
                 raise ValueError("Keep the output separate from monitored folders")
             seen.add(folder)
+        if self.msfs2024_capture == "devmode":
+            inbox = native_inbox(self.native_folder)
+            if not inbox.is_absolute():
+                raise ValueError("Choose an absolute DevMode screenshot folder.")
+            inbox = inbox.resolve()
+            if inbox in seen or inbox.is_relative_to(Path(self.dest or suggested_output()).resolve()):
+                raise ValueError(
+                    "Choose a separate DevMode folder outside the output and monitored folders."
+                )
         from .domain import Fix
         from .export import filename
 
@@ -275,7 +329,7 @@ class Settings:
         )
         if not any(matches(values.get("sim", "auto"), k) for k in self.enabled):
             values["sim"] = "auto"
-        result = Settings(**values).validate()
+        result = Settings.from_saved(values)
         result.dest = result.dest or str(suggested_output())
         return result.validate()
 
@@ -306,7 +360,7 @@ class Settings:
         if SETTINGS.exists():
             try:
                 old = json.loads(SETTINGS.read_text("utf8"))
-                Settings(**old).validate()
+                Settings.from_saved(old)
             except (TypeError, ValueError):
                 pass
             else:
@@ -317,7 +371,7 @@ class Settings:
 def load(*, at_launch=False):
     for path in [SETTINGS, DATA / "previous.json"]:
         try:
-            current = Settings(**json.loads(path.read_text("utf8"))).validate()
+            current = Settings.from_saved(json.loads(path.read_text("utf8")))
         except (OSError, ValueError, TypeError, AttributeError):
             continue
         if at_launch and current.use_defaults:

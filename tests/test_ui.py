@@ -3,7 +3,9 @@ import sys
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QFontInfo
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
@@ -17,8 +19,9 @@ from PySide6.QtWidgets import (
 from geoshottr import addons, config
 from geoshottr.app import Preferences, QApplication, Setup, Window, theme
 from geoshottr.build_info import BUILD_ID, REPOSITORY
+from geoshottr.captions import DEFAULT_CAPTION
 from geoshottr.controls import Dropdown
-from geoshottr.dialogs import AddonPath, ToolbarConfirmation
+from geoshottr.dialogs import AddonPath, CaptionEditor, NativeOptions, ToolbarConfirmation
 from geoshottr.domain import Fix
 from geoshottr.folderguide import FolderGuide
 
@@ -122,6 +125,275 @@ def test_preferences_defaults_and_about(tmp_path, monkeypatch):
     last.reject()
     app.processEvents()
     assert config.load().mode == "jpeg"
+
+
+def test_experimental_camera_fields(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    monkeypatch.setattr(config, "SETTINGS", tmp_path / "settings.json")
+    monkeypatch.setattr(addons, "discover", lambda: [])
+    cfg = config.Settings(dest=str(tmp_path / "out"), enabled=["xp12"], sim="xp12")
+    assert cfg.camera() == (None, "")
+    assert config.Settings.from_saved({"model": "Custom 1"}).camera() == (None, "Custom 1")
+    assert config.Settings.from_saved({"model": ""}).camera() == (None, "")
+    p = Preferences(cfg)
+    tabs = p.findChild(QTabWidget)
+    tabs.setCurrentIndex(tabs.count() - 2)
+    assert tabs.tabText(tabs.currentIndex()) == "Experimental"
+    assert not p.camera_make.placeholderText() and not p.model.placeholderText()
+    assert not p.camera_make.isEnabled() and not p.model.isEnabled()
+    assert "X-Plane 12" in p.photo_previews.description
+    p.camera_preset()
+    assert p.photo_previews.camera == "X-Plane\niPhone 19 Pro Max"
+    p.camera_make.setText("Custom")
+    p.model.setText("Model A")
+    preview = p.photo_previews
+    assert [preview.tabText(i) for i in range(preview.count())] == [
+        "iOS",
+        "Windows",
+        "macOS",
+        "Linux",
+        "Command line",
+    ]
+    p.show()
+    for i in range(preview.count()):
+        preview.setCurrentIndex(i)
+        app.processEvents()
+        sample = preview.currentWidget()
+        assert sample.make == "Custom" and sample.model == "Model A"
+        assert "JBU7244" in sample.description
+        assert not sample.grab().isNull()
+    p.model.setText("Sony a7rIV")
+    assert all(preview.widget(i).model == "Sony a7rIV" for i in range(preview.count()))
+    p.model.setText("Model A")
+    p.camera_make_enabled.click()
+    assert p.read_fields().camera() == (None, "Model A")
+    p.camera_model_enabled.click()
+    assert p.read_fields().camera() == (None, "")
+    p.camera_make_enabled.click()
+    p.captions.click()
+    assert not p.photo_previews.description
+    p.save_preset.click()
+    p.commit()
+    assert p.result() == 1
+    current = config.load()
+    assert current.camera() == ("Custom", "") and not current.captions
+    assert current.model == "Model A"
+    assert current.defaults().camera() == current.camera()
+    app.processEvents()
+
+
+def test_caption_editor_and_preset_tooltip(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    monkeypatch.setattr(config, "SETTINGS", tmp_path / "settings.json")
+    monkeypatch.setattr(addons, "discover", lambda: [])
+    prefs = Preferences(config.Settings(dest=str(tmp_path / "out"), enabled=["xp12"], sim="xp12"))
+    assert prefs.caption_template == DEFAULT_CAPTION
+    layout = "{flight} · {route}\n\nAbove {place} at {feet}\n{simulator}"
+    expected = "JBU7244 · KATL → KJFK\n\nAbove Atlanta, GA at 10,000 ft\nX-Plane 12"
+
+    def edit(dialog):
+        for invalid in ("", "{bogus}", "{flight", "{flight.foo}", "x" * 513, "x\n" * 12, "{place}" * 3):
+            dialog.editor.setPlainText(invalid)
+            assert not dialog.apply.isEnabled()
+        dialog.editor.setPlainText("Aboard ")
+        dialog.editor.moveCursor(dialog.editor.textCursor().MoveOperation.End)
+        buttons = {b.text(): b for b in dialog.findChildren(QPushButton)}
+        buttons["Aircraft"].click()
+        assert dialog.preview.toPlainText() == "Aboard Airbus A320"
+        buttons["Restore default"].click()
+        assert dialog.editor.toPlainText() == DEFAULT_CAPTION
+        dialog.editor.setPlainText(layout)
+        assert dialog.preview.toPlainText() == expected and dialog.apply.isEnabled()
+        dialog.apply.click()
+        return dialog.result()
+
+    monkeypatch.setattr(CaptionEditor, "exec", edit)
+    prefs.customize_caption()
+    assert prefs.read_fields().caption_template == layout
+    preset = next(b for b in prefs.findChildren(QPushButton) if "1.x preset" in b.text())
+    assert config.LEGACY_CAMERA_MODEL in preset.toolTip() and "simulator" in preset.toolTip()
+    preset.click()
+    assert prefs.photo_previews.description == expected
+    prefs.captions.click()
+    assert not prefs.customize.isEnabled() and not prefs.photo_previews.description
+    prefs.captions.click()
+    assert prefs.photo_previews.description == expected
+    prefs.places.click()
+    assert "Above" not in prefs.photo_previews.description
+    prefs.places.click()
+
+    def cancel(dialog):
+        dialog.editor.setPlainText("Never saved")
+        dialog.reject()
+        return dialog.result()
+
+    monkeypatch.setattr(CaptionEditor, "exec", cancel)
+    prefs.customize.click()
+    assert prefs.caption_template == layout
+    prefs.save_preset.click()
+    prefs.commit()
+    saved = config.load()
+    assert saved.caption_template == saved.defaults().caption_template == layout
+    other = Preferences(config.Settings(enabled=["xp12"], sim="xp12"))
+    other.fill(saved.defaults())
+    assert other.photo_previews.description == expected
+    other.reject()
+    app.processEvents()
+
+
+def test_capture_type_section_and_tab_geometry(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(addons, "discover", lambda: [])
+    cfg = config.Settings(enabled=["msfs2024"], sim="msfs2024", theme="Dark")
+    theme(cfg)
+    prefs = Preferences(cfg)
+    tabs = prefs.findChild(QTabWidget)
+    pages = {tabs.tabText(i): tabs.widget(i) for i in range(tabs.count())}
+    section = pages["Experimental"].findChild(QWidget, "captureType")
+    assert section.accessibleName() == "Capture Type (Microsoft Flight Simulator 2024 only)"
+    assert section.isAncestorOf(prefs.capture_options)
+    assert section.isAncestorOf(prefs.capture_summary)
+    prefs.show()
+    app.processEvents()
+    initial = prefs.size()
+    for size in (initial, prefs.minimumSize(), initial * 1.2):
+        prefs.resize(size)
+        app.processEvents()
+        geometry = prefs.geometry()
+        for page in ("Experimental", "About", "General", "Experimental"):
+            tabs.setCurrentWidget(pages[page])
+            app.processEvents()
+            assert prefs.geometry() == geometry
+        assert section.isVisible() == (sys.platform == "win32")
+        if section.isVisible():
+            assert section.geometry().bottom() < prefs.photo_previews.geometry().top()
+            assert section.geometry().bottom() < prefs.camera_make.geometry().top()
+    cfg.msfs2024_capture = "simconnect"
+    prefs.fill(cfg)
+    assert "Current view" in prefs.capture_summary.text()
+    assert "BMP" in prefs.capture_summary.text()
+    assert "Window is the GeoShottr default" in prefs.capture_summary.text()
+    prefs.fill(config.Settings(enabled=["msfs2020"], sim="msfs2020"))
+    assert not prefs.capture_options.isEnabled()
+    assert "Enable Microsoft Flight Simulator 2024" in prefs.capture_summary.text()
+    prefs.reject()
+    app.processEvents()
+
+
+def test_capture_comparison_keeps_geoshottr_default_visible(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(addons, "discover", lambda: [])
+    cfg = config.Settings(
+        enabled=["msfs2024"],
+        sim="msfs2024",
+        msfs2024_capture="simconnect",
+        mode="both",
+        shortcut="Ctrl+Shift+F11",
+        plugins=[],
+        theme="Dark",
+    )
+    theme(cfg)
+    p = Preferences(cfg)
+    dialog = NativeOptions(p, cfg.msfs2024_capture, cfg.native_size, "")
+    dialog.show()
+    dialog.activateWindow()
+    app.processEvents()
+    try:
+        initial = dialog.geometry()
+        choices = dialog.choices
+        assert dialog.method == "simconnect"
+        assert len(choices) == 3
+        default = config.Settings().msfs2024_capture
+        assert default == "window"
+        assert "GeoShottr default" in choices[default].accessibleName()
+        (badge,) = [w for w in dialog.findChildren(QLabel) if w.text() == "GeoShottr default"]
+        assert choices[default].isAncestorOf(badge)
+        choices["simconnect"].setFocus()
+        QTest.keyClick(choices["simconnect"], Qt.Key.Key_Right)
+        app.processEvents()
+        assert dialog.method == "devmode" and dialog.form.isRowVisible(0)
+        for key in ("window", "simconnect", "devmode"):
+            QTest.mouseClick(choices[key], Qt.MouseButton.LeftButton)
+            app.processEvents()
+            assert dialog.method == key
+            assert all(w.isVisible() and w.accessibleDescription() for w in choices.values())
+            assert sum(w.isChecked() for w in choices.values()) == 1
+            assert badge.isVisible() and dialog.geometry() == initial
+            assert "Ctrl+Shift+F11" in dialog.instructions.text()
+            assert "toolbar" not in dialog.instructions.text()
+            assert "two tagged files (PNG and JPEG)" in dialog.files.text()
+            assert ("keeps the original" in dialog.files.text()) == (key != "window")
+            assert dialog.form.isRowVisible(1) == (key == "devmode")
+            assert dialog.position.text() and dialog.hdr.text() and dialog.reshade.text()
+        dialog.size_choice.setCurrentIndex(dialog.size_choice.findData("original"))
+        assert "any size" in dialog.instructions.text()
+    finally:
+        dialog.reject()
+        p.reject()
+        app.processEvents()
+
+
+def test_native_capture_settings_and_guidance(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    monkeypatch.setattr(config, "SETTINGS", tmp_path / "settings.json")
+    monkeypatch.setattr(addons, "discover", lambda: [])
+    cfg = config.Settings(
+        enabled=["msfs2024"], sim="msfs2024", dest=str(tmp_path / "library"), direct=False
+    )
+    source = tmp_path / "devmode"
+    p = Preferences(cfg)
+    assert p.capture_options.isEnabled() and p.msfs2024_capture == "window"
+    assert "Window (GeoShottr default)" in p.capture_summary.text()
+
+    def edit(dialog):
+        assert "one tagged PNG" in dialog.files.text()
+        assert "Enable shortcut" in dialog.instructions.text()
+        dialog.choices["simconnect"].click()
+        assert "BMP" in dialog.instructions.text() and not dialog.form.isRowVisible(1)
+        assert "12 seconds" in dialog.instructions.text()
+        assert "original BMP" in dialog.files.text()
+        dialog.choices["devmode"].click()
+        assert "8K without UI" in dialog.instructions.text() and dialog.form.isRowVisible(1)
+        assert "90 seconds" in dialog.instructions.text() and "original PNG" in dialog.files.text()
+        assert "enables direct capture" in dialog.files.text()
+        assert "ReShade" in dialog.reshade.text()
+        assert any("No simulator restart" in w.text() for w in dialog.findChildren(QLabel))
+        dialog.size_choice.setCurrentIndex(dialog.size_choice.findData("4k"))
+        dialog.folder.setText(str(source))
+        assert "4K without UI" in dialog.instructions.text()
+        return 1
+
+    monkeypatch.setattr(NativeOptions, "exec", edit)
+    p.capture_options.click()
+    assert "DevMode PNG · 4K" in p.capture_summary.text()
+    assert not source.exists() and cfg.msfs2024_capture == "window"
+    assert p.direct.isChecked()
+    p.save_preset.click()
+    p.commit()
+    assert p.result() == 1
+    saved = config.load()
+    assert saved.msfs2024_capture == "devmode" and saved.native_size == "4k"
+    assert saved.native_folder == str(source)
+    assert source.is_dir() == (sys.platform == "win32")
+    other = Preferences(cfg)
+    other.fill(saved.defaults())
+
+    def cancel(dialog):
+        assert dialog.method == "devmode"
+        assert "GeoShottr default" in dialog.choices["window"].accessibleName()
+        dialog.choices["window"].click()
+        return 0
+
+    monkeypatch.setattr(NativeOptions, "exec", cancel)
+    other.customize_capture()
+    assert other.capture_summary.text() == p.capture_summary.text()
+    assert other.read_fields().native_size == "4k"
+    assert other.read_fields().msfs2024_capture == "devmode"
+    other.reject()
+    app.processEvents()
 
 
 def test_zalando_typography(tmp_path, monkeypatch):
@@ -238,6 +510,42 @@ def test_header_centers_status_between_title_and_pause(tmp_path, monkeypatch):
         window.engine.detected.update(msfs="", xp="")
         cfg.enabled = []
         check("Gallery only")
+    finally:
+        window.finish()
+        window.hide()
+
+
+def test_main_menu_and_sidebar_toggle(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(addons, "discover", lambda: [])
+    opened = []
+
+    def inspect_preferences(dialog):
+        tabs = dialog.findChild(QTabWidget)
+        opened.append([tabs.tabText(i) for i in range(tabs.count())])
+        return 0
+
+    monkeypatch.setattr(Preferences, "exec", inspect_preferences)
+    window = Window(config.Settings(), offline=True)
+    try:
+        window.show()
+        app.processEvents()
+        more = window.findChild(QPushButton, "more")
+        toggle = window.panel_toggle
+        assert more.menu() == window.menu
+        assert not any(b.text() == "Settings and folders" for b in window.findChildren(QPushButton))
+        settings = next(a for a in window.menu.actions() if a.text() == "Settings…")
+        for visible in (True, False, True):
+            if toggle.isChecked() != visible:
+                toggle.click()
+            app.processEvents()
+            assert window.capture_panel.isVisible() == visible
+            assert more.isVisible() and toggle.isVisible()
+            assert window.gallery_button.geometry().right() < more.x()
+            assert more.geometry().right() < toggle.x()
+            assert window.header.itemAt(window.header.count() - 1).widget() == toggle
+            settings.trigger()
+        assert len(opened) == 3 and all("Folders" in tabs for tabs in opened)
     finally:
         window.finish()
         window.hide()

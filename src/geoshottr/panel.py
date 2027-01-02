@@ -6,6 +6,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from . import ROOT
+from .config import native_inbox
 from .diagnostics import log
 
 # Avoid the Windows dynamic port range, which can be reserved by Hyper-V.
@@ -44,11 +45,27 @@ def server(e, port=PORT):
             if self.path != "/state" or self.headers.get("X-GeoShottr") != session:
                 return self.send_error(403)
             fix = e.positions.nearest("msfs")
+            cfg = e.config
+            method = cfg.msfs2024_capture if e.windows.edition == "msfs2024" else "window"
+            action, guide = "Take screenshot", ""
+            if method == "devmode":
+                size = cfg.native_size.upper() if cfg.native_size != "original" else "Original"
+                action = f"Prepare {size} PNG"
+                guide = (
+                    f"Then open DevMode → Tools → Screenshot. Pick {size} without UI and save a "
+                    f"new PNG in {native_inbox(cfg.native_folder).name} within 90 s."
+                )
+            elif method == "simconnect":
+                action = "Take native screenshot"
+                guide = "MSFS 2024 saves a BMP. Native shots may omit ReShade."
             self.send(
                 json.dumps(
                     dict(
                         position=fix.display(e.config.feet) if fix else "Waiting for position",
                         ready=bool(e.windows.ready()),
+                        busy=method != "window" and bool(e.windows.actions.unfinished_tasks),
+                        action=action,
+                        guide=guide,
                         paused=e.paused,
                         format=e.config.mode.upper(),
                         last=e.last["msfs"],

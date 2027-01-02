@@ -14,7 +14,7 @@ from threading import RLock
 
 from . import ROOT, config
 from .diagnostics import log
-from .domain import Fix, identifier
+from .domain import Fix, aircraft_name, identifier
 from .export import flight_copy
 
 
@@ -65,6 +65,7 @@ class Plan:
     flight: str = ""
     tail: str = ""
     generated: int = 0
+    aircraft: str = ""
 
     def matches(self, leg):
         # A stale dispatch, or a different aircraft at the same airport, is not a flight match.
@@ -111,6 +112,14 @@ def parse_plan(payload):
         flight,
         identifier(text("aircraft", "reg")),
         int(generated) if generated.isdecimal() and len(generated) <= 12 else 0,
+        next(
+            (
+                value
+                for key in ("name", "icao_code", "icaocode", "icao")
+                if (value := aircraft_name(text("aircraft", key)))
+            ),
+            "",
+        ),
     )
 
 
@@ -126,6 +135,7 @@ class Leg:
     files: list[str] = field(default_factory=list)
     folder: str = ""
     prior: list[str] = field(default_factory=list)
+    aircraft: str = ""
 
     @property
     def route(self):
@@ -190,7 +200,8 @@ class Track:
         if not self.manual:
             observed = replace(leg, tail=self.reported_tail, flight=self.reported_flight)
             if self.plan and (
-                (self.reported_tail and self.plan.tail and self.plan.tail != self.reported_tail)
+                (leg.origin and leg.origin != self.plan.origin)
+                or (self.reported_tail and self.plan.tail and self.plan.tail != self.reported_tail)
                 or (
                     self.reported_flight
                     and self.plan.flight
@@ -208,8 +219,10 @@ class Track:
                 leg.destination = leg.destination or self.plan.destination
             leg.tail = self.reported_tail or (self.plan.tail if self.plan else "")
             leg.flight = (self.plan.flight if self.plan else "") or self.reported_flight
+            leg.aircraft = (self.plan.aircraft if self.plan else "") or fix.aircraft
         else:
             leg.tail = leg.tail or self.reported_tail
+            leg.aircraft = leg.aircraft or fix.aircraft
             if self.landed and not leg.destination:
                 leg.destination = nearby
             if not self.airborne and not leg.origin:
@@ -283,6 +296,17 @@ class FlightBook:
 
     def observe(self, fix):
         if self.cfg.grouping == "off":
+            # A matched dispatch can supply metadata without keeping a flight history.
+            plan = self.plan
+            if plan and plan.matches(Leg("", 0, fix.sim, tail=fix.tail, flight=fix.flight)):
+                return replace(
+                    fix,
+                    origin=plan.origin,
+                    destination=plan.destination,
+                    tail=fix.tail or plan.tail or self.cfg.fallback_tail,
+                    flight=plan.flight or fix.flight,
+                    aircraft=plan.aircraft or fix.aircraft,
+                )
             return replace(fix, tail=fix.tail or self.cfg.fallback_tail)
         with self.lock:
             track = self.active.get(fix.sim)
@@ -297,13 +321,27 @@ class FlightBook:
             ):
                 track = self.new(fix, track.leg.destination)
             leg = track.leg
-            before = (leg.origin, leg.destination, leg.tail, leg.flight)
+            before = (leg.origin, leg.destination, leg.tail, leg.flight, leg.aircraft)
             track.update(fix, self.plan)
             if not leg.tail:
                 leg.tail = self.cfg.fallback_tail
-            if leg.files and before != (leg.origin, leg.destination, leg.tail, leg.flight):
+            if leg.files and before != (
+                leg.origin,
+                leg.destination,
+                leg.tail,
+                leg.flight,
+                leg.aircraft,
+            ):
                 self.pending.add(leg.key)
-            return replace(fix, tail=leg.tail or self.cfg.fallback_tail, flight=leg.flight, leg=leg.key)
+            return replace(
+                fix,
+                tail=leg.tail,
+                flight=leg.flight,
+                leg=leg.key,
+                aircraft=leg.aircraft,
+                origin=leg.origin,
+                destination=leg.destination,
+            )
 
     def begin(self, fix, root):
         with self.lock:
@@ -394,7 +432,16 @@ def copy_group(leg, files, root):
     group.folder = str(folder)
     try:
         for file in files:
-            result = flight_copy(file, folder, leg.tail, leg.flight)
+            result = flight_copy(
+                file,
+                folder,
+                leg.tail,
+                leg.flight,
+                origin=leg.origin,
+                destination=leg.destination,
+                aircraft=leg.aircraft,
+                simulator=leg.sim,
+            )
             group.files.append(str(result))
         save(group)
     except Exception:

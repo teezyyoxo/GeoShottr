@@ -7,10 +7,12 @@ header,footer{display:flex;justify-content:space-between;align-items:center}
 header{color:#83e0b5}#position{font-weight:600;margin:18px 0}
 button{font:inherit;font-weight:600;border:0;color:#ffbe78;background:transparent;padding:8px}
 #snap{color:#122236;background:#ffb468;width:100%;border-radius:6px;padding:12px;margin-bottom:12px}
+#guide:not(:empty){font-size:14px;color:#c4d3e0;margin-bottom:12px;overflow-wrap:anywhere}
 button:disabled{opacity:.48}input{accent-color:#ffb468}#last{border-top:1px solid #415267;margin-top:10px;padding-top:12px;color:#c4d3e0}
 </style>
 <header><span id="status">Connecting…</span><span id="format"></span></header>
 <div id="position"></div>
+<div id="guide"></div>
 <button id="snap" disabled>Take screenshot</button>
 <footer><label><input type="checkbox" id="delay" checked> 3 s delay</label><button id="pause" disabled>Pause</button></footer>
 <div id="last" role="status"></div>
@@ -29,7 +31,9 @@ async function refresh(){
     get("format").textContent=s.format;
     get("position").textContent=s.position;
     get("last").textContent=s.last;
-    get("snap").disabled=!s.ready;
+    get("snap").textContent=s.busy?"Waiting for screenshot…":s.action;
+    get("guide").textContent=s.guide;
+    get("snap").disabled=!s.ready||s.busy;
     get("pause").disabled=false;
     get("pause").textContent=paused?"Resume":"Pause";
   } catch {

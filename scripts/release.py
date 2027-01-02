@@ -13,7 +13,9 @@ version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf8"))["project"][
 build_id = runpy.run_path(str(ROOT / "src/geoshottr/build_info.py"))["BUILD_ID"]
 base = f"GeoShottr-{version}-"
 portable = base + "windows-x64.zip"
-windows = {portable, base + "windows-x64-setup.exe"}
+installer = base + "windows-x64-setup.exe"
+windows = {portable, installer}
+source = f"https://github.com/teezyyoxo/GeoShottr/blob/v{version}"
 expected = windows | {
     base + name
     for name in ("linux-x64.AppImage", "linux-x64.tar.gz", "macos-arm64.dmg", "macos-x86_64.dmg")
@@ -53,7 +55,8 @@ def capture_notes():
     block, end, _ = body.partition("<!-- /capture-notes -->")
     if not start or not end or not block.strip().startswith("> [!IMPORTANT]"):
         raise ValueError("Missing README capture callout")
-    return block.strip()
+    # Relative README links do not resolve from the GitHub release page.
+    return block.strip().replace("](docs/", f"]({source}/docs/")
 
 
 def contents(folder, local=False):
@@ -66,26 +69,39 @@ def contents(folder, local=False):
             hashes[name] = hashlib.file_digest(f, "sha256").hexdigest()
     checks = "".join(f"{value}  {name}\n" for name, value in hashes.items())
     with zipfile.ZipFile(folder / portable) as z:
-        if z.namelist().count("GeoShottr.exe") != 1 or z.testzip():
+        if (
+            z.namelist().count("GeoShottr.exe") != 1
+            or "_internal/pyproject.toml" not in z.namelist()
+            or z.testzip()
+        ):
             raise ValueError("Invalid portable ZIP")
         with z.open("GeoShottr.exe") as f:
             hashes["GeoShottr.exe (inside the Windows ZIP)"] = hashlib.file_digest(
                 f, "sha256"
             ).hexdigest()
     display = version + ("-dev" if local and "-" not in version else "")
+    platforms = (
+        "This preview includes Windows x64 packages only. Both are unsigned."
+        if names == windows and local
+        else "The macOS and Linux builds target X-Plane only. Check signing before installing."
+    )
     notes = f"""## GeoShottr {display} · Build `{build_id}`
 
-Keep every pixel of your PNG screenshots with GPS, altitude and offline place names.
-Choose your screenshot folders in the tour. Browse older Geotagged photos and edit versions in Gallery. Follow your flight on the live map.
+**Choose one Windows x64 download.** Both contain the same app.
 
-- **Windows** supports MSFS 2020 and 2024 and experimental X-Plane 11 and 12. Extract the complete ZIP or run Setup.
-- **macOS and Linux** target X-Plane only. X-Plane and both in-flight integrations need live flight testing.
-- Choose manual or automatic flight folders in setup. SimBrief is optional. Tagged images can include the aircraft registration and flight number.
-- Choose **Scan for simulators** in setup and enable each edition and optional add-on separately.
-- The MSFS shortcut and toolbar save one tagged file by default. **PNG + JPG** saves two tagged files. Originals in monitored folders stay untouched.
-- Try the filmstrip, six film looks and offline Heal, Clone and Erase brushes. Open Retouch to remove the MSFS toolbar handle.
-- Gallery edits export in SDR. Keep the original for HDR and for restoring earlier edits. Stable updates are optional in Settings.
-- Publisher signing and macOS notarization are not assumed.
+- **Installer** · Run `{installer}` for a Start menu entry and in-place upgrades.
+- **Portable** · Extract all of `{portable}`. Run `GeoShottr.exe` beside the `_internal` folder.
+
+{platforms} Quit the previous version first. Close the simulator before updating add-ons in **••• → Settings → Toolbar**. The in-app updater checks stable releases only.
+
+### What’s new
+
+- Browse full-resolution photos with **←** and **→**. Choose **Edit** for six film looks, offline retouching and reversible edits. Gallery exports are SDR.
+- Group screenshots into flight folders manually or automatically. Connect SimBrief if you want route and aircraft details from a matching plan.
+- Customize flight captions, camera make and model in **Settings → Experimental**. Sync the tagged JPEG to Apple Photos and keep the lossless PNG.
+- Try two native capture options for Microsoft Flight Simulator 2024. Window capture saves one tagged file in PNG or JPEG mode, or two with **PNG + JPG**. Native and monitored captures also keep the source.
+
+In-flight controls and X-Plane 11 and 12 still need live testing. [Setup guide]({source}/docs/GUIDE.md) · [Changelog]({source}/CHANGELOG.md) · [Test results]({source}/docs/VALIDATION.md)
 
 {capture_notes()}
 
@@ -95,7 +111,14 @@ Choose your screenshot folders in the tour. Browse older Geotagged photos and ed
 | --- | --- |
 """
     notes += "".join(f"| {name} | `{value}` |\n" for name, value in hashes.items())
-    notes += f"\nCheck the downloaded ZIP in PowerShell.\n\n```powershell\nGet-FileHash .\\{portable} -Algorithm SHA256\n```\n"
+    notes += f"""
+Run the command for your download in PowerShell and compare the result with the matching row.
+
+```powershell
+Get-FileHash .\\{installer} -Algorithm SHA256
+Get-FileHash .\\{portable} -Algorithm SHA256
+```
+"""
     return checks, notes
 
 

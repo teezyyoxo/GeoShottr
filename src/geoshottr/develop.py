@@ -17,7 +17,14 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 from . import config, hdr
 from .export import publish
 from .film import STOCKS, emulsion, finish_film
-from .photo_metadata import jpeg_captions, normalize_legacy_altitude, verify_captions
+from .photo_metadata import (
+    flight_fields,
+    jpeg_captions,
+    normalize_legacy_altitude,
+    pack_metadata,
+    set_camera,
+    verify_captions,
+)
 from .retouch import Stroke, retouch
 
 
@@ -237,10 +244,12 @@ class History:
             self.edits, self.cursor = old
             raise
 
-    def export(self, folder, name, kind, limit, quality, metadata):
+    def export(self, folder, name, kind, limit, quality, metadata, camera=(None, "")):
         if self.unavailable or (self.fingerprint and digest(self.original) != self.fingerprint):
             raise ValueError("The original is missing or changed. Restore it first.")
-        target = export_copy(self.original, self.current, folder, name, kind, limit, quality, metadata)
+        target = export_copy(
+            self.original, self.current, folder, name, kind, limit, quality, metadata, camera
+        )
         if kind != "Original":
             try:
                 self.save(target, private=not metadata)
@@ -402,13 +411,17 @@ def read_rgb(path, bounds=None):
     return result
 
 
-def edited_exif(src, size):
+def edited_exif(src, size, camera=(None, "")):
     # Never carry a stale thumbnail, orientation, or stale pixel dimensions.
     data = src.info.get("exif")
-    if not data:
+    make, model = camera
+    if not data and not (make or model):
         return b""
-    tags = piexif.load(data)
+    tags = piexif.load(data) if data else {"0th": {}, "GPS": {}, "Exif": {}}
     normalize_legacy_altitude(tags)
+    if make is not None or model:
+        sim = flight_fields(src.getexif()).get("Simulator", "")
+        set_camera(tags, None if 271 in tags["0th"] else make, "" if 272 in tags["0th"] else model, sim)
     tags["thumbnail"] = None
     tags["1st"] = {}
     tags["0th"][274] = 1
@@ -420,10 +433,12 @@ def edited_exif(src, size):
     ):
         if key in tags[group]:
             tags[group][key] = value
-    return piexif.dump(tags)
+    return pack_metadata(tags, data)
 
 
-def export_copy(source, edit, folder, name, kind="PNG", limit=0, quality=96, metadata=True):
+def export_copy(
+    source, edit, folder, name, kind="PNG", limit=0, quality=96, metadata=True, camera=(None, "")
+):
     if (
         not name.strip(" .")
         or any(ch in name for ch in '<>:"/\\|?*')
@@ -443,7 +458,7 @@ def export_copy(source, edit, folder, name, kind="PNG", limit=0, quality=96, met
             if limit:
                 image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
             with Image.open(source) as src:
-                exif = edited_exif(src, image.size) if metadata else b""
+                exif = edited_exif(src, image.size, camera) if metadata else b""
                 profile = src.info.get("icc_profile") if not hdr.is_pq(source) else None
             opts: dict[str, object] = {
                 "PNG": {"compress_level": 5},

@@ -369,6 +369,7 @@ class Flights(QDialog):
             self.copy.setEnabled(False)
             return
         self.leg = self.legs[self.session.currentIndex()]
+        self.selected_aircraft = self.leg.aircraft
         self.note.setText(
             "Only checked photos are copied. The source files and their edits stay in place."
             if self.leg.key
@@ -417,7 +418,7 @@ class Flights(QDialog):
         ]
 
     def fields(self):
-        leg = replace(self.leg)
+        leg = replace(self.leg, aircraft=self.selected_aircraft)
         for widget, name, clean in (
             (self.start, "origin", code),
             (self.end, "destination", code),
@@ -454,6 +455,7 @@ class Flights(QDialog):
     def from_plan(self):
         if not self.plan:
             return
+        self.selected_aircraft = self.plan.aircraft or self.leg.aircraft
         self.start.setText(self.plan.origin)
         self.end.setText(self.plan.destination)
         if self.plan.tail:
@@ -471,6 +473,7 @@ class Flights(QDialog):
             track.plan = None
             track.leg.origin, track.leg.destination = new.origin, new.destination
             track.leg.tail, track.leg.flight = new.tail, new.flight
+            track.leg.aircraft = new.aircraft
             if track.leg.files:
                 self.book.pending.add(new.key)
         self.accept()

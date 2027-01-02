@@ -6,28 +6,30 @@
 
 GeoShottr saves a copy of your flight sim screenshot with the aircraft’s location and altitude. Find that coastline on a map later, right down to the turn you took over the harbor.
 
-**[Download the Windows preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.0.0-dev1)** · [Setup and help](docs/GUIDE.md) · [What’s new](CHANGELOG.md)
+**[Windows x64 installer](https://github.com/teezyyoxo/GeoShottr/releases/download/v2.1.0-dev1/GeoShottr-2.1.0-dev1-windows-x64-setup.exe)** · [Portable ZIP](https://github.com/teezyyoxo/GeoShottr/releases/download/v2.1.0-dev1/GeoShottr-2.1.0-dev1-windows-x64.zip) · [Release notes and SHA-256](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev1)
 
-The Windows x64 download is **2.0.0-dev1**. Extract the ZIP and run the installer. The screenshots below show **2.1.0-dev1** build `p3fand`. The new viewer, flight folders and JPEG captions are in the development build.
+**2.1.0-dev1** · Build `mumxq3` · Windows preview
+
+Run the installer for a Start menu shortcut and easy upgrades. Prefer to skip installation? Extract the entire portable ZIP and run **GeoShottr.exe**. Both downloads contain the same app. [Setup and help](docs/GUIDE.md) · [What’s new](CHANGELOG.md)
 
 ## Your first flight
 
 1. **Choose your simulators.** Click **Scan for simulators**. Check the editions you fly and any in-flight toolbars or plugins you’d like to use. Manage them later in **Settings → Toolbar**.
 2. **Pick your folders.** Select which screenshot folders to monitor and where to save tagged copies. **Finish** creates the destination if needed and opens the main window.
-3. **Take a shot.** Wait for *Ready*, then use your usual screenshot key or the in-flight panel. Follow the flight on the desktop map as you climb.
+3. **Take a shot.** Wait for a live position, then use your usual screenshot key, the in-flight panel or **Ctrl + Shift + G** in MSFS. Follow the flight on the desktop map as you climb.
 4. **Open Gallery.** Search by place, filename, tail number or flight. You can browse older Geotagged folders too.
 
 ![GeoShottr over New York City with coordinates, altitude, a sample flight number and the capture shortcut](images/desktop.png)
 
-Use the sidebar button beside **Gallery** to hide or show **Capture settings**. GeoShottr remembers your choice. The dashboard above uses a saved flight sim screenshot with an example connection, registration and flight number.
+Open **••• → Settings** to manage folders and preferences. The button at the far right shows or hides **Capture settings**. GeoShottr remembers your choice. The dashboard above uses a saved flight sim screenshot with an example connection, registration and flight number.
 
 ## Apple Photos
 
 Choose **PNG + JPG** and sync the **JPEG** to your Photos library. The PNG keeps the lossless image, including HDR when available. Choose **JPEG** if you only want the copy for Photos. Existing installations keep their saved format.
 
-GeoShottr embeds the aircraft’s coordinates and altitude in the file. New JPEGs also carry a caption with the available place name, coordinates and altitude in feet and meters. On iPhone or iPad, swipe up on a photo. On Mac, open **Info** or **Map**. [Apple’s location guide](https://support.apple.com/guide/personal-safety/manage-location-metadata-in-photos-ips0d7a5df82/web) explains how to find the pin.
+Swipe up on iPhone or iPad, or open **Info** on Mac. The [map pin](https://support.apple.com/guide/personal-safety/manage-location-metadata-in-photos-ips0d7a5df82/web) comes from the aircraft’s GPS position. A multiline caption includes available flight details, route, location, coordinates, altitude in feet and meters, and the full simulator name.
 
-Photos decides which fields to display. Caption import and numeric altitude still need confirmation on Apple devices. [See an earlier GeoShottr JPEG](examples/example%201%20%28with%20GPS%20data%29.jpg) and [its map in Apple Photos](examples/iOS-Photos-app-example.PNG).
+In **Settings → Experimental**, choose **Customize…** to mix your own text with flight details and preview the caption as you type. You can also choose a camera make and model or bring back the GeoShottr 1.x preset. Photos decides which fields to display. [See an earlier GeoShottr JPEG](examples/example%201%20%28with%20GPS%20data%29.jpg) and [its map in Apple Photos](examples/iOS-Photos-app-example.PNG).
 
 ## After landing
 
@@ -53,18 +55,22 @@ Drag **Compare** across the photo to see the difference. **Save edits** keeps yo
 | Microsoft Flight Simulator 2024 | Windows x64 | 2024 toolbar or **Ctrl + Shift + G** with the sim in front |
 | X-Plane 11 and 12 | Windows, Linux x64 and macOS | **Plugins → GeoShottr** or X-Plane’s screenshot key |
 
-In-flight panels and X-Plane support are experimental. You can skip the panels and use a monitored folder. Set X-Plane’s shortcut in its keyboard settings, then record the same keys in **Settings → Capture** to display them on the dashboard.
+This preview ships for Windows x64. [Builds from source](docs/BUILD.md) also target Linux and macOS for X-Plane. In-flight panels and X-Plane support are experimental. You can skip the panels and use a monitored folder. Set X-Plane’s shortcut in its keyboard settings, then record the same keys in **Settings → Capture** to display them on the dashboard.
 
 <!-- capture-notes -->
 > [!IMPORTANT]
-> **MSFS direct capture** saves the window at its output resolution. Rendering at 8K and displaying at 4K gives you a 4K screenshot. PNG export has been tested through 8K. Live 8K capture still needs flight testing.
+> **Window capture** is the GeoShottr default. It saves the MSFS window at its output resolution. Rendering at 8K and displaying at 4K gives you a 4K screenshot.
 >
-> **HDR capture is experimental.** With Windows HDR enabled, choose **PNG** for a 16-bit HDR image. JPEGs and desktop previews use SDR. Use an HDR-aware viewer to check highlights. Live HDR capture still needs testing on an HDR display.
+> **MSFS 2024 native capture** is experimental. In **Settings → Experimental → Capture Type → Change…**, choose **Native · Current view** for a one-press BMP or **Native · DevMode PNG** for [guided 8K capture](docs/GUIDE.md#native-msfs-2024-capture). For 8K without UI, prepare a shot with the shortcut or toolbar, then choose the size and no-UI option yourself in **MSFS → DevMode → Tools → Screenshot**. Save a new PNG in the indicated folder within 90 seconds. GeoShottr checks its dimensions and tags a copy.
+>
+> **No sim restart** is needed to switch methods. Restart MSFS after installing or updating the toolbar. Native screenshots may omit ReShade. For its effects, monitor ReShade’s own screenshot folder.
+>
+> **HDR capture is experimental.** With Windows HDR enabled, use **Window** and **PNG** for a 16-bit HDR image. JPEGs and desktop previews use SDR. Native capture, live 8K and HDR still need flight testing.
 <!-- /capture-notes -->
 
-Place names are approximate. Check the metadata before sharing. Tagged photos include simulated coordinates and, from 2.1, aircraft registration and any available flight number.
+Place names are approximate. Tagged photos can include the simulated coordinates, aircraft registration, flight number and caption template. For a private copy, export from the editor with **Keep EXIF** unchecked.
 
-[Report a problem](https://github.com/teezyyoxo/GeoShottr/issues) · [Preview test results](docs/VALIDATION.md) · [Build from source](docs/BUILD.md) · [Credits and map data](THIRD_PARTY.md) · [License](LICENSE)
+[Report a problem](https://github.com/teezyyoxo/GeoShottr/issues) · [Test results](docs/VALIDATION.md) · [Roadmap](docs/ROADMAP.md) · [Build from source](docs/BUILD.md) · [Credits and map data](THIRD_PARTY.md) · [License](LICENSE)
 
 ## FAQ
 
@@ -72,8 +78,8 @@ Place names are approximate. Check the metadata before sharing. Tagged photos in
 
 | Capture method | PNG | PNG + JPG | JPEG |
 | --- | --- | --- | --- |
-| GeoShottr shortcut or MSFS toolbar | 1 tagged PNG | 2 tagged files | 1 tagged JPEG |
-| Game Bar or another monitored PNG source | Original + tagged PNG | Original + 2 tagged files | Original + tagged JPEG |
+| Window capture via shortcut or toolbar | 1 tagged PNG | 2 tagged files | 1 tagged JPEG |
+| Native MSFS 2024, Game Bar or another monitored PNG source | Original + tagged PNG | Original + 2 tagged files | Original + tagged JPEG |
 
 **Can I keep using my usual screenshot key?**
 

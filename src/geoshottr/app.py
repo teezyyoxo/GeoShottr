@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QPushButton,
     QSizePolicy,
     QStackedWidget,
     QSystemTrayIcon,
@@ -85,6 +86,15 @@ def theme(cfg):
         QWidget#aside, QWidget#aside QWidget {{background:{wash};}}
         QWidget#aside {{border-left:1px solid {edge};}}
         QWidget#header {{border-bottom:1px solid {edge};}}
+        QFrame#captureType {{border:none;border-bottom:1px solid {edge};}}
+        QRadioButton#captureChoice {{border:1px solid {edge};border-radius:8px;}}
+        QRadioButton#captureChoice:hover {{background:{hover};}}
+        QRadioButton#captureChoice:checked {{border-color:{accent};background:{wash};}}
+        QRadioButton#captureChoice:focus {{border:1px dashed #d08238;}}
+        QRadioButton#captureChoice::indicator {{width:12px;height:12px;border:1px solid {muted};
+            border-radius:7px;left:11px;subcontrol-position:top left;top:13px;}}
+        QRadioButton#captureChoice::indicator:checked {{background:{accent};border-color:#d08238;}}
+        QRadioButton#captureChoice QLabel#count {{background:{edge};color:{ink};}}
         QLabel#title {{font-size:21px;letter-spacing:-0.45px;}}
         QLabel#section {{font-size:17px;letter-spacing:-0.22px;}}
         QLabel#muted {{color:{muted};font-size:13px;}}
@@ -135,6 +145,9 @@ def theme(cfg):
         QPushButton,QComboBox,QLineEdit,QSpinBox,QKeySequenceEdit,QWidget#aside QComboBox,QWidget#aside QPushButton {{
             background:{page};border:1px solid {edge};border-radius:7px;padding:5px 9px;min-height:20px;}}
         QPushButton:disabled {{color:{muted};}}
+        QDialog#captionEditor QPlainTextEdit {{background:{page};border:1px solid {edge};border-radius:8px;padding:7px;}}
+        QDialog#captionEditor QPlainTextEdit:read-only {{background:{wash};}}
+        QDialog#captionEditor QPlainTextEdit:focus {{border-color:#d08238;}}
         QPushButton:checked {{background:{hover};border-color:{accent};}}
         QPushButton:hover,QWidget#aside QPushButton:hover {{background:{hover};}}
         QPushButton:focus,QComboBox:focus,QLineEdit:focus {{border:1px solid #d08238;}}
@@ -252,23 +265,24 @@ class Window(QMainWindow):
         header.addWidget(self.pause_button)
         self.gallery_button = button("Gallery", self.gallery)
         self.gallery_button.setIcon(QIcon(glyph("gallery")))
+        self.gallery_button.setToolTip("Gallery")
         header.addWidget(self.gallery_button)
-        self.panel_toggle = button("", self.toggle_capture_panel)
-        self.panel_toggle.setCheckable(True)
-        self.panel_toggle.setIcon(QIcon(glyph("sidebar")))
-        header.addWidget(self.panel_toggle)
         self.menu = QMenu(self)
         self.menu.addAction("Settings…", self.preferences)
         self.menu.addAction("Diagnostics…", self.diagnostic)
         self.menu.addAction("Clear recent shots", self.clear)
         self.menu.addSeparator()
         self.menu.addAction(f"Quit GeoShottr {VERSION}", self.quit)
-        more = button("•••", lambda: None)
+        more = QPushButton("•••")
         more.setObjectName("more")
         more.setAccessibleName("More options")
+        more.setToolTip("Settings and more")
         more.setMenu(self.menu)
         header.addWidget(more)
-        self.gallery_button.setToolTip("Gallery")
+        self.panel_toggle = button("", self.toggle_capture_panel)
+        self.panel_toggle.setCheckable(True)
+        self.panel_toggle.setIcon(QIcon(glyph("sidebar")))
+        header.addWidget(self.panel_toggle)
         stack.addWidget(bar)
         body = QHBoxLayout()
         body.setSpacing(0)
@@ -395,9 +409,6 @@ class Window(QMainWindow):
         self.flights_button.setIcon(QIcon(glyph("flights")))
         self.flights_button.setToolTip("Review flights and group screenshots")
         aside.addWidget(row(self.open_button, self.flights_button))
-        preferences = button("Settings and folders", self.preferences, True)
-        preferences.setIcon(QIcon(glyph("settings", "#122338")))
-        aside.addWidget(preferences)
         self.info = label("", "muted")
         self.info.setWordWrap(True)
         self.info.hide()
@@ -668,6 +679,11 @@ class Window(QMainWindow):
             name = TITLES.get(kind, TITLES[active[0]] if len(active) == 1 else FAMILIES["msfs"])
             keys = self.cfg.shortcut
             text = "Capture shortcut" if keys else ""
+            if keys and (kind == "msfs2024" or (not kind and active == ["msfs2024"])):
+                if self.cfg.msfs2024_capture == "devmode":
+                    text = "Prepare DevMode PNG"
+                elif self.cfg.msfs2024_capture == "simconnect":
+                    text = "Native view shortcut"
         elif kind.startswith("xp") or (not kind and not active):
             editions = self.cfg.active("xp")
             edition = kind if kind in TITLES else editions[0] if len(editions) == 1 else ""
@@ -757,7 +773,7 @@ class Window(QMainWindow):
                 maxlen=self.cfg.history,
             )
             self.select(0)
-        if kind == "error":
+        if kind in ("error", "native"):
             self.info.setText("   " + value)
         if kind == "saved":
             self.info.clear()

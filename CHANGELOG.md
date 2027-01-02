@@ -1,6 +1,42 @@
 # Changelog
 
-## 2.1.0-dev1 · Flights and filmstrip
+## 2.1.0-dev1 · Flight folders, filmstrip and native capture
+
+### Build `mumxq3`
+
+- [Windows x64 preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev1) with a per-user installer, a portable ZIP and SHA-256 checksums. Choose either download.
+- Open Settings from **•••** next to Gallery. The far-right button toggles **Capture settings**. The duplicate Settings and folders button is gone.
+
+#### Highlights since the first public preview
+
+- Browse at full resolution with the arrow keys, organize flight folders with optional SimBrief data and edit photos with film presets and offline retouching. Restore saved edits or return to the original.
+- Customize multiline flight captions and camera details in **Settings → Experimental**. Export a tagged JPEG for Apple Photos and keep a lossless PNG alongside it.
+- Try **Native · Current view** or guided **Native · DevMode PNG** up to 8K in Microsoft Flight Simulator 2024. **Window** remains the GeoShottr default. [Capture instructions and limitations](docs/GUIDE.md#native-msfs-2024-capture)
+
+### Build `4jzzwr`
+
+- Label Window as the GeoShottr default in Capture Type and distinguish it from saved personal preferences.
+
+### Build `66c9cb`
+
+- Compare all three MSFS 2024 capture modes in Settings, show the selected shortcut and output files, and keep Window marked as the factory default.
+
+### Build `4yfs6k`
+
+- Give Capture Type its own Microsoft Flight Simulator 2024 section in Experimental and keep Settings the same size when switching tabs.
+
+### Build `ce97r3`
+
+- Add experimental Microsoft Flight Simulator 2024 native capture and guided DevMode PNG import up to 8K, including instructions for hiding simulator UI.
+
+### Build `agqek5`
+
+- Customize flight captions with a live preview and explain the GeoShottr 1.x camera preset on hover.
+
+### Build `j8x3y6`
+
+- Add multiline captions with the flight number, matched SimBrief route, aircraft, registration, location, altitude and full simulator name. Keep the capture details on edited copies.
+- Add independent camera make, model and caption controls in Settings → Experimental, a GeoShottr 1.x preset and live previews for iOS, Windows, macOS, Linux and the command line.
 
 ### Build `fmdv9n`
 
@@ -11,7 +47,7 @@
 - Embed GPS, altitude, capture time and readable JPEG captions for Apple Photos. Correct recognized 1.x altitude on exported copies and suggest PNG + JPEG for new profiles.
 - Show platform-specific shortcut keycaps and remember whether Capture settings is visible. Keep the original-photo reminder in the editor.
 - Accept a SimBrief username, Pilot ID or both. Explain Flight Folders, hide inactive status labels and display flight numbers without a prefix.
-- Refresh the dashboard, Gallery and editor screenshots. Update the standalone flight checklist for the installed `6zrm79` build.
+- Refresh the dashboard, Gallery and editor screenshots.
 
 ### Build `6zrm79`
 

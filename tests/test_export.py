@@ -9,6 +9,7 @@ from PIL import Image, IptcImagePlugin
 from geoshottr.develop import Edit, export_copy
 from geoshottr.domain import Fix
 from geoshottr.export import ExportError, export, flight_copy
+from geoshottr.photo_metadata import ascii_description, jpeg_captions
 
 
 def block(kind, data=b""):
@@ -129,3 +130,166 @@ def test_legacy_altitude_on_new_copies_only(tmp_path):
             assert photo.getexif().get_ifd(34853)[6] == 3048
             assert b"10,000 ft" in photo.info["xmp"]
     assert source.read_bytes() == before
+
+
+@pytest.mark.parametrize("make,model", [(None, ""), ("", ""), (None, "Test 35"), ("Camera", "Test 35")])
+def test_multiline_flight_and_camera_on_capture_edit_and_group(tmp_path, make, model):
+    src = tmp_path / "image.png"
+    Image.new("RGB", (100, 80)).save(src)
+    fix = Fix(
+        "msfs",
+        33.749,
+        -84.388,
+        3048,
+        edition="msfs2024",
+        tail="N724GS",
+        flight="JBU7244",
+        aircraft="Airbus A320-200",
+        origin="KATL",
+        destination="KJFK",
+    )
+    png, jpg = export(src, fix, mode="both", make=make, model=model)
+    paths = [png, jpg]
+    for kind in ("PNG", "JPEG", "WebP"):
+        for source in (png, jpg):
+            paths.append(export_copy(source, Edit(fade=24), tmp_path, "edited", kind, 60))
+    for path in paths:
+        with Image.open(path) as im:
+            exif = im.getexif()
+            assert exif.get(271) == ("Microsoft Flight Simulator" if make == "" else make)
+            assert exif.get(272) == (model or None)
+            assert exif.get_ifd(34853)[6] == 3048
+            assert exif[270].splitlines() == [
+                "JBU7244",
+                "KATL -> KJFK",
+                "Airbus A320-200",
+                "N724GS",
+                "Atlanta, GA",
+                "33.74900 N  84.38800 W",
+                "10,000 ft (3,048 m) MSL",
+                "Microsoft Flight Simulator 2024",
+            ]
+            if path.suffix == ".jpg":
+                text = IptcImagePlugin.getiptcinfo(im)[2, 120].decode()
+                assert ET.fromstring(im.info["xmp"]).findtext(".//{*}li") == text
+                assert ascii_description(text).decode() == exif[270] and "KATL → KJFK" in text
+    copy = flight_copy(jpg, tmp_path, "N144AB", "AAL123", origin="KLAX", destination="KMIA")
+    with Image.open(copy) as im:
+        assert im.getexif()[270].splitlines()[:4] == [
+            "AAL123",
+            "KLAX -> KMIA",
+            "Airbus A320-200",
+            "N144AB",
+        ]
+        assert b"JBU7244" not in im.info["xmp"]
+    private = export_copy(jpg, Edit(), tmp_path, "share", "JPEG", metadata=False, camera=(make, model))
+    with Image.open(private) as im:
+        assert not im.getexif() and "xmp" not in im.info and not IptcImagePlugin.getiptcinfo(im)
+
+
+def test_custom_caption_survives_edits_and_regrouping(tmp_path):
+    src = tmp_path / "shot.png"
+    Image.new("RGB", (80, 60)).save(src)
+    fix = Fix(
+        "msfs",
+        33.749,
+        -84.388,
+        3048,
+        edition="msfs2024",
+        tail="N724GS",
+        aircraft="Airbus A320",
+        flight="JBU7244",
+        origin="KATL",
+        destination="KJFK",
+    )
+    layout = (
+        "{flight} | {route}\n{aircraft} & {tail}\n\n"
+        "Café <test> ; {place} · {feet} / {meters}\n{simulator}"
+    )
+    expected = (
+        "JBU7244 | KATL → KJFK\nAirbus A320 & N724GS\n\n"
+        "Café <test> ; Atlanta, GA · 10,000 ft / 3,048 m\nMicrosoft Flight Simulator 2024"
+    )
+    png, jpg = export(src, fix, mode="both", caption_template=layout)
+    before = jpg.read_bytes()
+    for source in (png, jpg):
+        edited = export_copy(source, Edit(fade=16), tmp_path, "edit", "JPEG")
+        grouped = flight_copy(edited, tmp_path, "N111GS", "AAL123", origin="KJFK", destination="KRDU")
+        updated = expected.replace("JBU7244 | KATL → KJFK", "AAL123 | KJFK → KRDU").replace(
+            "N724GS", "N111GS"
+        )
+        for path, text in [(source, expected), (edited, expected), (grouped, updated)]:
+            with Image.open(path) as im:
+                assert im.getexif()[270] == ascii_description(text).decode()
+                assert im.getexif().get_ifd(34853)[6] == 3048
+                if im.format == "JPEG":
+                    assert ET.fromstring(im.info["xmp"]).findtext(".//{*}li") == text
+                    assert IptcImagePlugin.getiptcinfo(im)[2, 120].decode() == text
+    [retagged] = export(jpg, fix, replace=True, captions=False, caption_template=layout)
+    with Image.open(retagged) as im:
+        assert 270 not in im.getexif() and "xmp" not in im.info and not IptcImagePlugin.getiptcinfo(im)
+        assert b"Layout" not in im.getexif().get_ifd(34665)[37510]
+    private = export_copy(jpg, Edit(), tmp_path, "private", "JPEG", metadata=False)
+    with Image.open(private) as im:
+        assert not im.getexif() and "xmp" not in im.info and not IptcImagePlugin.getiptcinfo(im)
+    assert jpg.read_bytes() == before
+
+
+def test_optional_caption_fields_and_single_line_without_place(tmp_path):
+    src = tmp_path / "shot.png"
+    Image.new("RGB", (80, 60)).save(src)
+    fix = Fix("xp", 33.749, -84.388, -30.48, edition="xp12")
+    layout = "Trip {flight} from {origin} to {destination}\nNear {place}\nAt {feet}"
+    [jpg] = export(src, fix, places=False, mode="jpeg", caption_template=layout)
+    with Image.open(jpg) as im:
+        assert im.getexif()[270] == "At -100 ft"
+        assert IptcImagePlugin.getiptcinfo(im)[2, 120] == b"At -100 ft"
+    grouped = flight_copy(jpg, tmp_path, "N123GS", "AAL1", origin="KJFK", destination="KRDU")
+    with Image.open(grouped) as im:
+        assert im.getexif()[270] == "Trip AAL1 from KJFK to KRDU\nAt -100 ft"
+    [empty] = export(src, fix, mode="jpeg", caption_template="Only {flight}")
+    with Image.open(empty) as im:
+        assert 270 not in im.getexif() and "xmp" not in im.info
+    with Image.open(flight_copy(empty, tmp_path, "N111GS", "JBU7")) as im:
+        assert im.getexif()[270] == "Only JBU7"
+        assert IptcImagePlugin.getiptcinfo(im)[2, 120] == b"Only JBU7"
+
+
+def test_captions_off_keeps_camera_and_gps(tmp_path):
+    src = tmp_path / "input.png"
+    Image.new("RGB", (40, 20)).save(src)
+    fix = Fix("xp", 33.749, -84.388, 3048, edition="xp12")
+    [jpg] = export(src, fix, mode="jpeg", captions=False, make="", model="Cam")
+    [other] = export(src, fix, mode="jpeg")
+    [replaced] = export(other, fix, replace=True, captions=False, make="", model="Cam")
+    for path in [
+        jpg,
+        replaced,
+        export_copy(jpg, Edit(), tmp_path, "test", "JPEG", camera=("Other", "Other")),
+        flight_copy(jpg, tmp_path, "N724GS", ""),
+    ]:
+        with Image.open(path) as im:
+            exif = im.getexif()
+            assert exif[271] == "X-Plane" and exif[272] == "Cam"
+            assert 270 not in exif and "xmp" not in im.info and not IptcImagePlugin.getiptcinfo(im)
+            assert exif.get_ifd(34853)[6] == 3048
+
+
+def test_preserve_external_description_and_replace_older_caption(tmp_path):
+    from geoshottr.export import make_exif
+
+    fix = Fix("msfs", 33.749, -84.388, 3048, edition="msfs2020", tail="N724GS")
+    src = tmp_path / "external.jpg"
+    old = piexif.load(make_exif(None, fix, place="Atlanta, GA"))
+    old["0th"][270] = b"Atlanta, GA"
+    data = piexif.dump(old)
+    Image.new("RGB", (40, 20)).save(src, exif=data, extra=jpeg_captions(data, legacy=True))
+    [updated] = export(src, Fix("xp", 48.8566, 2.3522, 200, edition="xp11"), replace=True)
+    with Image.open(updated) as im:
+        assert "Atlanta" not in im.getexif()[270] and "Paris, France" in im.getexif()[270]
+        assert b"X-Plane 11" in im.info["xmp"] and b"Atlanta" not in im.info["xmp"]
+    old["0th"][270] = b"Photographer's description"
+    Image.new("RGB", (40, 20)).save(src, exif=piexif.dump(old))
+    [preserved] = export(src, fix, replace=True)
+    with Image.open(preserved) as im:
+        assert im.getexif()[270] == "Photographer's description"

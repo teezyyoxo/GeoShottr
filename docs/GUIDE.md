@@ -2,9 +2,17 @@
 
 ## Set up the desktop
 
-Close the simulator before installing or changing an add-on. Leave GeoShottr running on the same computer while flying.
+The [2.1.0-dev1 preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev1) is **Windows x64**, build `mumxq3`. Download one package. If upgrading, choose **••• → Quit** in the old app first. Close the simulator before installing or changing an add-on. Leave GeoShottr running on the same computer while flying.
 
-- **Windows** — Extract the installer ZIP, run Setup and leave **Set up GeoShottr and choose simulator add-ons** checked. If using a portable archive, extract the entire folder and open GeoShottr.exe. Keep the adjoining `_internal` folder.
+- **Windows installer** — Run `GeoShottr-2.1.0-dev1-windows-x64-setup.exe` and leave **Set up GeoShottr and choose simulator add-ons** checked. To update a previous installation, use its existing folder. Open **Settings → Toolbar** to check for add-on updates.
+- **Windows portable** — Extract all of `GeoShottr-2.1.0-dev1-windows-x64.zip` into a new folder. Keep `GeoShottr.exe` beside `_internal` and launch it there. The portable and installed versions share your local profile. Quit one before starting the other.
+
+These Windows previews are unsigned. To check either download, run `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell with the downloaded file’s name. Compare it with the matching entry in the release notes or `SHA256SUMS.txt`.
+
+### X-Plane on other platforms
+
+The following options apply to [packages built from source](BUILD.md).
+
 - **macOS** — Choose the DMG for your Mac. Drag GeoShottr into Applications and open **Choose simulator add-ons** on the disk image, or use **Settings → Toolbar** in the app. The preview needs macOS flight testing. A build without Apple notarization may be blocked.
 - **Linux** — Give the AppImage execute permission and open it. Alternatively, extract the tar archive and run `sh install.sh` in the GeoShottr folder for a per-user install, desktop launcher and X-Plane picker. For portable use, launch `./GeoShottr` directly. A desktop without a tray keeps the window accessible.
 
@@ -14,7 +22,7 @@ Close the simulator before installing or changing an add-on. Leave GeoShottr run
 2. Select the folders to **monitor** for screenshots from Game Bar, X-Plane or other capture tools. GeoShottr adds the aircraft position to a copy and leaves each original in place. The MSFS shortcut and toolbar save directly to your destination. The X-Plane plugin uses the simulator’s **Output** folder for the original. Choose a separate destination for tagged shots and Gallery exports. The suggested folder is **Pictures → GeoShottr**.
 3. Choose the format and altitude units, then click **Finish**. A new profile suggests **PNG + JPEG**. Upgrades keep your current format. GeoShottr creates the destination if needed, installs the selected add-ons and opens the main window. Return using the Windows system tray, macOS menu bar or a supported Linux desktop panel. Without a tray, reopen the app from its launcher.
 
-Use the sidebar button next to **Gallery** to hide or show **Capture settings**. Your choice persists across launches. With the sidebar hidden, the **…** menu still opens Settings. A SimBrief status and refresh button appear only after you configure an account.
+Open **••• → Settings** beside **Gallery** to manage your preferences. Select **Folders** to change the monitored folders or output location. Use the button at the far right to hide or show **Capture settings**. Your choice persists across launches. A SimBrief status and refresh button appear only after you configure an account.
 
 Replay the tour from **Settings → General → Run setup tour**. You can adjust individual folders and filename filters in **Settings → Folders**. Use a specific filter for a folder shared with other games. The importer can read numbered screenshot paths from a 1.x `.env` file and leaves the file in place.
 
@@ -30,7 +38,7 @@ Monitoring ignores existing files at startup. It skips shots without a fresh pos
 
 Open **Gallery** from the app or tray, even with the simulator closed. It includes your output, previous output folders and older **Geotagged** directories under monitored folders. **Browse** opens another library for this session. Filter by place or filename.
 
-In **2.0.0-dev2**, double-click a photo or press **Enter** on a selected tile to view the file at full resolution. The viewer shows the saved file, including any edits baked into an export. The editor keeps your separate adjustments and undo history. Viewing alone changes neither the file nor its history.
+Double-click a photo or press **Enter** on a selected tile to view the file at full resolution. The viewer shows the saved file, including any edits baked into an export. The editor keeps your separate adjustments and undo history. Viewing alone changes neither the file nor its history.
 
 The viewer shows the place, latitude, longitude and available altitude below the photo. Tiles round coordinates to three decimal places. Hover over a tile or open the viewer to see five. Select a photo to use **Open folder** or **Edit photo** at the top. The altitude follows **Feet** or **Meters**. For older GeoShottr JPEGs with the original simulator and camera tags and no altitude reference, Gallery reads the stored number as feet. This leaves the file untouched.
 
@@ -109,15 +117,30 @@ Installation starts on **Quit** after the capture workers stop. Closing to the t
 
 **Microsoft Flight Simulator 2020 and Microsoft Flight Simulator 2024** — Keep using Game Bar or your existing PNG capture tool. You can also set a combination under **Capture**. The default is **Ctrl + Shift + G**. The direct shortcut uses SimConnect and arms only when GeoShottr is monitoring a live flight with MSFS in front. Check for conflicts in MSFS.
 
-**Resolution and HDR** — The shortcut and toolbar capture the MSFS window at its output size. If the sim renders at 8K and outputs 4K you get a 4K screenshot. Live 8K and HDR capture are experimental. Windows HDR on the sim’s display selects a 16-bit HDR PNG (BT.2100 PQ). JPEGs and the app preview are tone-mapped for SDR. Choose PNG or PNG + JPG to keep HDR and use an HDR-aware viewer. If capture fails, keep the window on one display and try again, or monitor a folder for PNGs.
+**Resolution and HDR** — By default the shortcut and toolbar capture the MSFS window at its output size. If the sim renders at 8K and outputs 4K you get a 4K screenshot. Live 8K and HDR capture are experimental. In Window mode, Windows HDR on the sim’s display selects a 16-bit HDR PNG (BT.2100 PQ). JPEGs and the app preview are tone-mapped for SDR. Choose PNG or PNG + JPG to keep HDR and use an HDR-aware viewer. If capture fails, keep the window on one display and try again, or monitor a folder for PNGs.
 
-**Files saved** — Direct capture keeps only tagged files. PNG and JPEG each save one. PNG + JPG saves two. An external tool such as Game Bar keeps its own original in addition to these exports. Leave its shortcut separate from GeoShottr’s to avoid triggering both.
+**Files saved** — Window capture keeps only tagged files. PNG and JPEG each save one. PNG + JPG saves two. Native MSFS 2024 capture and external tools such as Game Bar keep their original too. Leave external shortcuts separate from GeoShottr’s to avoid triggering both.
 
 The optional **GeoShottr** toolbar panel shows the position and last result. Choose a short delay, take a screenshot or pause tagging. Keep MSFS in front until capture finishes. The panel needs local connections enabled under **Capture** and uses port 38735. If you see an empty panel, try opening the desktop first and reopening the panel. Folder capture works independently.
 
 **X-Plane** — Select the installation’s **Output** folder. Choose **Take Screenshot** in X-Plane’s keyboard settings to change its screenshot key. The optional **Plugins → GeoShottr** menu offers a small panel, capture and pause commands. These can be bound through X-Plane too. Keep the desktop UDP setting in sync with the simulator’s port, normally 49000. The optional plugin uses port 49736. Both connections stay on this computer.
 
 To see keycaps on the dashboard, record the same shortcut for each enabled X-Plane edition under **Settings → Capture**. This is a display preference. X-Plane controls the binding. The recorder recognizes Command, Option and Control on macOS and Super on Linux.
+
+### Native MSFS 2024 capture
+
+On Windows, open **Settings → Experimental → Capture Type → Change…**. **Window** always carries the **GeoShottr default** badge, even if you save a different personal default. Select a mode to see how to take the shot, which files you’ll get with your current format, when GPS is recorded, and what to expect from HDR and ReShade. Click **Apply**, then **Save**. **No simulator restart is needed to change capture methods.** GeoShottr reconnects to the flight. Restart MSFS after installing or updating the Community toolbar add-on. The shortcut also works without the toolbar. MSFS 2020 keeps using Window capture.
+
+**Native · Current view** sends the simulator’s [CAPTURE_SCREENSHOT command](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/miscellaneous-events/) when you press the GeoShottr shortcut or use the toolbar. GeoShottr looks for one new BMP in your Windows Pictures folder or Documents\Pictures for 12 seconds. Avoid saving other BMPs there during the request. It uses the position at the request, keeps the BMP and exports a tagged copy. The event offers no size or UI controls. If your simulator produces no file, try DevMode or Window. GeoShottr reports the failure without substituting a window capture.
+
+**Native · DevMode PNG** lets you use [the simulator’s screenshot tool](https://docs.flightsimulator.com/msfs2024/retail/devmode/menus/tools/) for an 8K image without the simulator UI.
+
+1. Choose the required size and a separate folder for the untagged source PNG. The default is **Pictures → MSFS 2024 Screenshots**. GeoShottr creates it on Save. Keep it separate from the output folder and the other monitored folders.
+2. Enable [Developer Mode](https://docs.flightsimulator.com/msfs2024/retail/devmode/developer-mode/) in MSFS 2024. In a live flight, press your GeoShottr shortcut or choose **Prepare 8K PNG** in the toolbar. Wait for any toolbar delay to finish.
+3. In the simulator’s **Tools → Screenshot** menu, choose **8K** and the option without UI. Save one PNG under a new name in the source folder within 90 seconds. The game window may resize or flicker for a few seconds.
+4. Check Gallery for **7680 × 4320**. GeoShottr matches the position near file creation, checks the size and exports a tagged copy. It also supports 2K and 4K checks. **Original** accepts any size. GeoShottr never upscales. Only MSFS can hide the UI, so check the image itself. A size mismatch, multiple new files, a flight change or missing GPS can prevent tagging. The source stays intact.
+
+**ReShade and HDR** — Native output may be saved before [ReShade applies its effects](https://reshade.me/forum/general-discussion/4762-screenshots-probleme). It can still include the simulator’s own post-processing. Window capture may include ReShade. For predictable results, save a PNG with ReShade’s own screenshot key and monitor that folder in GeoShottr. Native HDR and the exact ReShade result need testing with your simulator and preset.
 
 ## Your defaults
 
@@ -129,7 +152,7 @@ GeoShottr remembers your last settings. To keep a separate preset, check **Save 
 
 The aircraft’s GPS coordinates and altitude above or below mean sea level are in EXIF. The **Feet / Meters** control changes the display only. EXIF altitude always uses meters.
 
-**Metadata → Add an offline place name** uses the bundled [GeoNames](https://www.geonames.org/) and [Natural Earth](https://www.naturalearthdata.com/) data. Expect a nearby town or city, a country in a remote area, or a named sea or ocean. Labels are estimates, especially near borders and coasts. Turn the option off to keep just GPS. GeoShottr fills an empty Windows title and, when the name uses ASCII, an empty image description. It leaves existing captions alone.
+**Metadata → Add an offline place name** uses the bundled [GeoNames](https://www.geonames.org/) and [Natural Earth](https://www.naturalearthdata.com/) data. Expect a nearby town or city, a country in a remote area, or a named sea or ocean. Labels are estimates, especially near borders and coasts. Turning this off skips the place lookup. GPS and the other enabled caption fields remain. GeoShottr fills an empty Windows title with the place name and preserves existing third-party descriptions.
 
 The PNG option preserves the compressed image. An incoming JPEG stays a JPEG and keeps its compressed pixels. Converting a PNG to a JPEG is lossy. Use **PNG + JPG** if you need both. If a file already contains GPS, GeoShottr skips it unless you turn on replacement for new copies.
 
@@ -139,9 +162,15 @@ The PNG option preserves the compressed image. An incoming JPEG stays a JPEG and
 2. Import the tagged **.jpg** from the output folder into your Photos library. If you use iCloud Photos, let the new file sync. Keep the PNG separately if you want the lossless image. The JPEG is full-size SDR unless you resized it in the editor.
 3. On iPhone or iPad, swipe up or tap **Info**. On Mac, open **Info** for a photo or browse **Map**. See [Apple’s guide to location metadata](https://support.apple.com/guide/personal-safety/manage-location-metadata-in-photos-ips0d7a5df82/web).
 
-GeoShottr writes standard EXIF GPS coordinates, altitude in meters with an above or below sea level reference, and UTC GPS time for new captures. It also writes a readable [IPTC and XMP caption](https://iptc.org/std/photometadata/specification/IPTC-PhotoMetadata-2024.1.html) with the available place name, coordinates and altitude in both units. Retagging a JPEG with existing third-party XMP or Photoshop metadata preserves that metadata instead of replacing it with a new caption.
+GeoShottr writes EXIF coordinates, altitude in meters with an above or below sea level reference, and UTC GPS time. The EXIF description and JPEG [IPTC and XMP captions](https://iptc.org/std/photometadata/specification/IPTC-PhotoMetadata-2024.1.html) put the flight number, route, aircraft, registration, place, coordinates, altitude and simulator on separate lines. Missing fields are skipped. A matching SimBrief dispatch can supply the route and aircraft. Edits use the details saved with the photo. Retagging a JPEG preserves existing third-party descriptions and Photoshop or XMP data.
 
-Photos uses the embedded GPS position for its map and may choose a different local place name. The fields visible in Info depend on the Apple software and import method. If a caption is missing, the map can still work. On Mac you can inspect the file in [Preview → Tools → Show Location Info](https://support.apple.com/guide/preview/prvw19865/mac). Importing this build’s JPEGs on Apple devices still needs verification.
+In **Settings → Experimental**, check **Make**, **Model**, both or neither. A checked but empty Make uses the simulator family. The **1.x preset** pairs that with “iPhone 19 Pro Max”. Enter up to 80 printable ASCII characters per field. The previews use a sample flight and illustrate how different apps may display a JPEG. They do not connect to any photo library.
+
+With **Add a flight caption** on, click **Customize…**. Type your own text and click a detail to insert it at the cursor. For example, `Above {place} at {feet}` becomes “Above Atlanta, GA at 10,000 ft”. Put optional details on separate lines. If a detail is missing, the entire line is skipped. The preview uses a sample flight. Click **Apply**, then **Save** in Settings. **Restore default** returns to the original eight lines. The camera preset leaves your caption alone.
+
+Turning captions off keeps your template in Settings and still saves GPS. With captions on, the photo includes the template so edits can retain it and flight folders can update the route. Treat all template text as public, even on skipped lines. Removing a detail from the caption does not remove its separate metadata. For a private copy, uncheck **Keep EXIF** when exporting an edit.
+
+Photos uses the embedded GPS position for its map and may choose a different local place name. The fields visible in Info depend on the Apple software and import method. If a caption is missing, the map can still work. Check altitude on Windows in **Properties → Details → GPS**. On Mac you can inspect the file in [Preview → Tools → Show Location Info](https://support.apple.com/guide/preview/prvw19865/mac).
 
 GeoShottr 1.x saved altitude in feet. For recognized 1.x files, exporting an edit or making a flight copy converts that field to meters. **Untouched original** keeps the exact old file.
 

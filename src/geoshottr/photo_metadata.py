@@ -1,15 +1,104 @@
 """Shared EXIF GPS interpretation and embedded JPEG captions for photo libraries."""
 
+import base64
 import math
 import struct
+import unicodedata
 from html import escape
 
+import piexif
 from PIL import Image
 
-from .domain import altitude, coordinates
+from .captions import DEFAULT_CAPTION, render_caption, validate_caption
+from .domain import aircraft_name, altitude, coordinates, identifier
+from .simulators import FAMILIES, TITLES
 
 XMP = b"http://ns.adobe.com/xap/1.0/\0"
 PHOTOSHOP = b"Photoshop 3.0\0"
+AIRCRAFT_PREFIX = "GeoShottr | Tail number: "
+ASCII = b"ASCII\0\0\0"
+SIMULATORS = {**FAMILIES, **TITLES}
+
+
+def flight_fields(exif):
+    """Recover capture-time information, including the shorter 2.1 preview format."""
+    comment = exif.get_ifd(34665).get(37510, b"")
+    labels = []
+    if isinstance(comment, bytes) and comment.startswith(ASCII):
+        labels.append(comment[len(ASCII) :].decode("ascii", "replace").rstrip("\0"))
+    keywords = exif.get(40094)
+    if isinstance(keywords, bytes):
+        labels.extend(keywords.decode("utf-16le", "replace").rstrip("\0").split(";"))
+    for label in labels:
+        if label.startswith(AIRCRAFT_PREFIX):
+            return dict(field.split(": ", 1) for field in label.split(" | ") if ": " in field)
+    return {}
+
+
+def read_aircraft(exif):
+    fields = flight_fields(exif)
+    return identifier(fields.get("Tail number", "")), identifier(fields.get("Flight number", ""), 12)
+
+
+def saved_caption_template(fields):
+    """Regrouping a photo should reuse its original layout, even after settings change."""
+    if "Layout" in fields:
+        try:
+            template = base64.b64decode(fields["Layout"], validate=True).decode()
+            validate_caption(template)
+            return template
+        except ValueError:
+            pass
+    return DEFAULT_CAPTION
+
+
+def tag_aircraft(
+    tags,
+    tail,
+    flight,
+    *,
+    simulator="",
+    aircraft="",
+    origin="",
+    destination="",
+    captions=True,
+    caption_template=DEFAULT_CAPTION,
+):
+    layout = ""
+    if captions and caption_template != DEFAULT_CAPTION:
+        validate_caption(caption_template)
+        # EXIF UserComment is ASCII and the XPKeywords fallback uses semicolons.
+        layout = base64.b64encode(caption_template.encode()).decode()
+    label = AIRCRAFT_PREFIX + (identifier(tail) or "Unknown")
+    for key, value in (
+        ("Flight number", identifier(flight, 12)),
+        ("Aircraft", aircraft_name(aircraft)),
+        ("Departure", identifier(origin, 12)),
+        ("Arrival", identifier(destination, 12)),
+        ("Simulator", simulator if simulator in SIMULATORS else ""),
+        ("Caption", "" if captions else "Off"),
+        ("Layout", layout),
+    ):
+        if value:
+            label += f" | {key}: {value}"
+    group = tags.setdefault("Exif", {})
+    previous = group.get(37510, b"")
+    if not previous or previous.startswith(ASCII + AIRCRAFT_PREFIX.encode()):
+        group[37510] = ASCII + label.encode("ascii")
+    else:
+        # Keep an existing photographer's UserComment intact.
+        old = bytes(tags["0th"].get(40094, b"")).decode("utf-16le").rstrip("\0")
+        prior = [v for v in old.split(";") if v and not v.startswith(AIRCRAFT_PREFIX)]
+        tags["0th"][40094] = (";".join([*prior, label]) + "\0").encode("utf-16le")
+
+
+def set_camera(tags, make, model, sim=""):
+    if make == "":
+        make = next((name for family, name in FAMILIES.items() if sim.startswith(family)), "")
+    if make:
+        tags["0th"][piexif.ImageIFD.Make] = make.encode("ascii")
+    if model:
+        tags["0th"][piexif.ImageIFD.Model] = model.encode("ascii")
 
 
 def position(gps):
@@ -66,37 +155,97 @@ def normalize_legacy_altitude(tags):
             gps[18] = b"WGS-84"
 
 
-def location_caption(data):
-    if not data:
-        return ""
-    exif = Image.Exif()
-    exif.load(data)
+def caption(exif, *, legacy=False):
     gps = exif.get_ifd(34853)
     point = position(gps)
     if point is None:
+        return ""
+    info = flight_fields(exif)
+    if not legacy and info.get("Caption") == "Off":
         return ""
     # Only use an embedded label. Never reverse-geocode when place names are off.
     title = exif.get(40091)
     place = ""
     if isinstance(title, bytes):
         place = title.decode("utf-16le", "replace").rstrip("\0")
-    elif isinstance(exif.get(270), str):
+    elif (legacy or not info) and isinstance(exif.get(270), str):
         place = exif[270]
-    fields = [place] if place.isprintable() and 0 < len(place) <= 180 else []
-    fields.append(coordinates(*point).replace("   ", "  "))
+    if not place.isprintable() or len(place) > 180:
+        place = ""
+    coords = coordinates(*point).replace("   ", "  ")
     metres = gps_altitude(exif, gps)
-    if metres is not None:
-        fields.append(f"{altitude(metres, True)} ({altitude(metres, False)}) MSL")
-    return " · ".join(fields)
+    feet = altitude(metres, True) if metres is not None else ""
+    meters = altitude(metres, False) if metres is not None else ""
+    height = f"{feet} ({meters}) MSL" if feet else ""
+    if legacy:
+        return " · ".join(filter(None, (place, coords, height)))
+    origin = identifier(info.get("Departure", ""), 12)
+    destination = identifier(info.get("Arrival", ""), 12)
+    return render_caption(
+        saved_caption_template(info),
+        {
+            "flight": identifier(info.get("Flight number", ""), 12),
+            "route": f"{origin} → {destination}" if origin and destination else "",
+            "origin": origin,
+            "destination": destination,
+            "aircraft": aircraft_name(info.get("Aircraft", "")),
+            "tail": identifier(info.get("Tail number", "")),
+            "place": place,
+            "coordinates": coords,
+            "altitude": height,
+            "feet": feet,
+            "meters": meters,
+            "simulator": SIMULATORS.get(info.get("Simulator", ""), ""),
+        },
+    )
 
 
-def jpeg_captions(exif):
+def location_caption(data, *, legacy=False):
+    if not data:
+        return ""
+    exif = Image.Exif()
+    exif.load(data)
+    return caption(exif, legacy=legacy)
+
+
+def ascii_description(text):
+    # EXIF ImageDescription is ASCII. Keep Unicode in XPTitle and both JPEG captions.
+    text = text.replace("→", "->").replace("°", "").replace("’", "'")
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore")
+
+
+def pack_metadata(tags, old):
+    """Keep the full caption in the field used by Photos on import, including on edits."""
+    data = piexif.dump(tags)
+    description = tags["0th"].get(270)
+    if description:
+        # Only replace our previous generated caption or the old place-only description.
+        previous = Image.Exif()
+        previous.load(old)
+        title = previous.get(40091)
+        label = title.decode("utf-16le", "replace").rstrip("\0") if isinstance(title, bytes) else ""
+        if not flight_fields(previous) or description not in (
+            label.encode("utf8"),
+            ascii_description(caption(previous)),
+        ):
+            return data
+    text = location_caption(data)
+    if not text:
+        if description:
+            del tags["0th"][270]
+            return piexif.dump(tags)
+        return data
+    tags["0th"][270] = ascii_description(text)
+    return piexif.dump(tags)
+
+
+def jpeg_captions(exif, *, legacy=False):
     """Embed the same readable caption in XMP dc:description and IPTC IIM 2:120.
 
     Photos controls which numeric GPS fields it displays. The native EXIF GPS
     directory remains authoritative for mapping, independent of caption import.
     """
-    text = location_caption(exif)
+    text = location_caption(exif, legacy=legacy)
     if not text:
         return b""
     xmp = XMP + (

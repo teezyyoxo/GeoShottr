@@ -13,16 +13,24 @@ import piexif
 from PIL import Image
 
 from . import VERSION, hdr
+from .captions import DEFAULT_CAPTION
 from .domain import Fix, identifier
 from .photo_metadata import (
     PHOTOSHOP,
+    SIMULATORS,
     XMP,
+    flight_fields,
     gps_altitude,
     jpeg_captions,
     normalize_legacy_altitude,
+    pack_metadata,
     position,
+    saved_caption_template,
+    set_camera,
+    tag_aircraft,
     verify_captions,
 )
+from .photo_metadata import read_aircraft as read_aircraft
 from .places import lookup
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -43,41 +51,6 @@ def dms(value):
     return ((degrees, 1), (minutes, 1), (seconds, 1_000_000))
 
 
-AIRCRAFT_PREFIX = "GeoShottr | Tail number: "
-ASCII = b"ASCII\0\0\0"
-
-
-def tag_aircraft(tags, tail, flight):
-    label = AIRCRAFT_PREFIX + (identifier(tail) or "Unknown")
-    number = identifier(flight, 12)
-    if number:
-        label += " | Flight number: " + number
-    group = tags.setdefault("Exif", {})
-    previous = group.get(37510, b"")
-    if not previous or previous.startswith(ASCII + AIRCRAFT_PREFIX.encode()):
-        group[37510] = ASCII + label.encode("ascii")
-    else:
-        # Keep an existing photographer's UserComment intact.
-        old = bytes(tags["0th"].get(40094, b"")).decode("utf-16le").rstrip("\0")
-        prior = [v for v in old.split(";") if v and not v.startswith(AIRCRAFT_PREFIX)]
-        tags["0th"][40094] = (";".join([*prior, label]) + "\0").encode("utf-16le")
-
-
-def read_aircraft(exif):
-    comment = exif.get_ifd(34665).get(37510, b"")
-    labels = []
-    if isinstance(comment, bytes) and comment.startswith(ASCII):
-        labels.append(comment[len(ASCII) :].decode("ascii", "replace").rstrip("\0"))
-    keywords = exif.get(40094)
-    if isinstance(keywords, bytes):
-        labels.extend(keywords.decode("utf-16le", "replace").rstrip("\0").split(";"))
-    for value in labels:
-        if value.startswith(AIRCRAFT_PREFIX):
-            tail, _, flight = value[len(AIRCRAFT_PREFIX) :].partition(" | Flight number: ")
-            return identifier(tail), identifier(flight, 12)
-    return "", ""
-
-
 def checked_tags(old):
     tags = piexif.load(old) if old else {"0th": {}, "GPS": {}}
     if old:
@@ -96,9 +69,28 @@ def checked_tags(old):
     return tags
 
 
-def make_exif(old, fix: Fix, replace=False, model="", place=""):
+def make_exif(
+    old,
+    fix: Fix,
+    replace=False,
+    model="",
+    place="",
+    make=None,
+    captions=True,
+    caption_template=DEFAULT_CAPTION,
+):
     tags = checked_tags(old)
-    tag_aircraft(tags, fix.tail, fix.flight)
+    tag_aircraft(
+        tags,
+        fix.tail,
+        fix.flight,
+        simulator=fix.edition or fix.sim,
+        aircraft=fix.aircraft,
+        origin=fix.origin,
+        destination=fix.destination,
+        captions=captions,
+        caption_template=caption_template,
+    )
     if tags["GPS"] and not replace:
         raise ExportError("Already tagged. Enable replacement on the copy to continue")
     if replace and old and tags["0th"].get(305, b"").startswith(b"GeoShottr "):
@@ -113,12 +105,8 @@ def make_exif(old, fix: Fix, replace=False, model="", place=""):
             tags["0th"].pop(40091, None)
     tags["0th"].setdefault(305, f"GeoShottr {VERSION}".encode())
     if place:
-        # ImageDescription is ASCII. XPTitle carries the original Unicode spelling.
-        if place.isascii():
-            tags["0th"].setdefault(270, place.encode("ascii"))
         tags["0th"].setdefault(40091, (place + "\0").encode("utf-16le"))
-    if model:
-        tags["0th"][272] = model.encode("ascii")
+    set_camera(tags, make, model, fix.sim)
     utc = fix.utc.astimezone(UTC)
     # Photo libraries use DateTimeOriginal for chronology, independently of GPS UTC.
     local = utc.astimezone()
@@ -138,7 +126,7 @@ def make_exif(old, fix: Fix, replace=False, model="", place=""):
         18: b"WGS-84",
         29: utc.strftime("%Y:%m:%d").encode(),
     }
-    return piexif.dump(tags)
+    return pack_metadata(tags, old)
 
 
 def read(f, n):
@@ -251,6 +239,7 @@ def copy_jpeg(f, out, exif, old=None):
         raise ExportError("JPEG EXIF is too large")
     out.write(b"\xff\xd8\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif)
     previous = jpeg_captions(old)
+    legacy = None
     preserve_caption = False
     for marker, data in jpeg_segments(f):
         if marker == b"\xe1" and data.startswith(EXIF):
@@ -262,6 +251,10 @@ def copy_jpeg(f, out, exif, old=None):
             # Regenerate our own caption after a GPS change. Never replace
             # another tool's XMP packet or Photoshop resources.
             if segment in previous:
+                continue
+            if legacy is None:
+                legacy = jpeg_captions(old, legacy=True)
+            if segment in legacy:
                 continue
             preserve_caption = True
         out.write(segment)
@@ -315,7 +308,9 @@ def publish(temp: Path, target: Path):
     raise ExportError("Too many files with the same name")
 
 
-def flight_copy(source, folder, tail, flight):
+def flight_copy(
+    source, folder, tail, flight, *, origin=None, destination=None, aircraft="", simulator=""
+):
     """Retag a separate flight copy, retaining the original GPS time and compressed pixels."""
     with (
         source.open("rb") as f,
@@ -341,8 +336,22 @@ def flight_copy(source, folder, tail, flight):
                     raise Incomplete("Missing JPEG end")
             tags = checked_tags(old)
             normalize_legacy_altitude(tags)
-            tag_aircraft(tags, tail, flight)
-            exif = piexif.dump(tags)
+            original = Image.Exif()
+            if old:
+                original.load(old)
+            fields = flight_fields(original)
+            tag_aircraft(
+                tags,
+                tail,
+                flight,
+                simulator=simulator if simulator in SIMULATORS else fields.get("Simulator", ""),
+                aircraft=aircraft or fields.get("Aircraft", ""),
+                origin=fields.get("Departure", "") if origin is None else origin,
+                destination=fields.get("Arrival", "") if destination is None else destination,
+                captions=fields.get("Caption") != "Off",
+                caption_template=saved_caption_template(fields),
+            )
+            exif = pack_metadata(tags, old)
             f.seek(0)
             captioned = False
             if png:
@@ -370,6 +379,9 @@ def export(
     mode="png",
     template="{name}",
     model="",
+    make=None,
+    captions=True,
+    caption_template=DEFAULT_CAPTION,
     private=False,
     replace=False,
     places=True,
@@ -397,7 +409,16 @@ def export(
             f.seek(-2, 2)
             if f.read() != b"\xff\xd9":
                 raise Incomplete("Missing JPEG end")
-        exif = make_exif(old, fix, replace, model, lookup(fix.lat, fix.lon) if places else "")
+        exif = make_exif(
+            old,
+            fix,
+            replace,
+            model,
+            lookup(fix.lat, fix.lon) if places else "",
+            make,
+            captions,
+            caption_template,
+        )
         extensions = (
             {"both": [".png", ".jpg"], "png": [".png"], "jpeg": [".jpg"]}[mode] if png else [".jpg"]
         )

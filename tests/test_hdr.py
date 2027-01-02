@@ -88,8 +88,8 @@ def test_direct_outputs(tmp_path, mode, extensions, color):
     from geoshottr.app import thumbnail
 
     e = Engine(Settings(mode=mode, dest=str(tmp_path)), lambda *_: None)
-    fix = Fix("msfs", 33.64, -84.43, 310.25)
-    e.positions.put(fix)
+    fix = e.positions.put(Fix("msfs", 33.64, -84.43, 310.25))
+    assert fix.origin == "KATL"
     win = Windows.__new__(Windows)
     win.e = e
     data = c.create_string_buffer((gray(1) if color == 2 else bytes((22, 63, 173, 255))) * (64 * 40))

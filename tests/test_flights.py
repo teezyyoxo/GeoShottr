@@ -23,7 +23,7 @@ from geoshottr.filmstrip import fit_font
 from geoshottr.flight_ui import Dispatch, Flights, library_sessions
 from geoshottr.flights import Leg, airport, copy_group, parse_plan, recent
 from geoshottr.gallery import description
-from geoshottr.providers import xp_aircraft
+from geoshottr.providers import VERSION_REF, xp_aircraft, xp_text
 from geoshottr.windows import AircraftInfo, aircraft_fix
 
 
@@ -206,8 +206,48 @@ def test_simbrief_plan_needs_evidence(env):
     assert not conflict.flight and not e.flights.legs[conflict.leg].destination
 
 
+@pytest.mark.parametrize("mode", ["off", "manual", "auto"])
+def test_dispatch_caption_is_bound_to_capture(env, mode):
+    env.grouping = mode
+    data = json.loads(dispatch())
+    data["aircraft"].update(name="Airbus A320-200", icaocode="A320")
+    plan = parse_plan(json.dumps(data))
+    assert plan.aircraft == "Airbus A320-200"
+    book = Engine(env, lambda *_: None).flights
+    book.plan = plan
+    raw = Fix(
+        "msfs",
+        33.749,
+        -84.388,
+        3048,
+        edition="msfs2024",
+        tail=plan.tail,
+        flight="0123",
+        on_ground=False,
+    )
+    first = book.observe(raw)
+    assert (first.origin, first.destination, first.flight, first.aircraft) == (
+        "KATL",
+        "KJFK",
+        "DAL0123",
+        "Airbus A320-200",
+    )
+    assert bool(book.legs) == (mode != "off")
+    book.plan = replace(plan, generated=0)
+    book.split("msfs")
+    other = book.observe(replace(raw, aircraft="C172"))
+    assert not other.origin and not other.destination and other.aircraft == "C172"
+    assert first.destination == "KJFK"
+    book.plan = plan
+    conflict = book.observe(replace(raw, tail="N123AB", aircraft="C172"))
+    assert not conflict.destination and conflict.aircraft == "C172"
+
+
 def test_provider_fields():
     class Bridge:
+        def gs_model(self):
+            return b"B738"
+
         def gs_aircraft(self, pointer):
             info = ctypes.cast(pointer, ctypes.POINTER(AircraftInfo)).contents
             info.tail = b"N1122 "
@@ -217,6 +257,12 @@ def test_provider_fields():
 
     fix = aircraft_fix(Bridge(), (30, 20, 200), "msfs2024")
     assert fix.tail == "N1122" and fix.flight == "703" and fix.on_ground
+    assert fix.aircraft == "B738"
+    assert replace(fix, aircraft="TT:ATCCOM.AC_MODEL_A320.0.text").aircraft == "A320"
+    start = VERSION_REF + 1
+    model = {start + i: (10, ord(ch)) for i, ch in enumerate("C172")}
+    assert xp_text(model, 11, start, 4) == "C172"
+    assert not xp_text(model, 13, start, 4)
     data = {i + 4: (0, c) for i, c in enumerate(b"G-TEST\0")}
     data[3] = (0, 0)
     assert xp_aircraft(data, 1) == ("G-TEST", False)

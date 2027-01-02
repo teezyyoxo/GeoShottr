@@ -1125,6 +1125,7 @@ class Editor(QDialog):
             options.limit.value(),
             options.quality.value(),
             options.gps.isChecked(),
+            self.cfg.camera(),
         )
         self.busy = True
         self.exporting_edits = options.kind.currentData() != "Original"

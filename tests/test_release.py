@@ -55,6 +55,7 @@ def test_digests(tmp_path):
         (tmp_path / name).write_bytes(b"sample")
     with zipfile.ZipFile(tmp_path / release["portable"], "w") as z:
         z.writestr("GeoShottr.exe", b"program")
+        z.writestr("_internal/pyproject.toml", b"[project]")
     manifest, notes = release["contents"](tmp_path)
     assert notes.startswith(f"## GeoShottr {release['version']} · Build")
     if "-" in release["version"]:
@@ -72,6 +73,22 @@ def test_digests(tmp_path):
     (tmp_path / "unexpected").touch()
     with pytest.raises(ValueError):
         release["contents"](tmp_path)
+
+
+def test_windows_release_offers_complete_portable_or_setup(tmp_path):
+    (tmp_path / release["installer"]).write_bytes(b"setup")
+    archive = tmp_path / release["portable"]
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("GeoShottr.exe", b"program")
+    with pytest.raises(ValueError, match="Invalid portable ZIP"):
+        release["contents"](tmp_path, local=True)
+    with zipfile.ZipFile(archive, "a") as z:
+        z.writestr("_internal/pyproject.toml", b"[project]")
+    manifest, notes = release["contents"](tmp_path, local=True)
+    assert len(manifest.splitlines()) == 2
+    assert "Windows x64 packages only" in notes and "_internal" in notes
+    assert "](docs/" not in notes
+    assert f"{release['source']}/docs/GUIDE.md#native-msfs-2024-capture" in notes
 
 
 def test_build_id_and_history(tmp_path):

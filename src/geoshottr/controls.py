@@ -128,8 +128,9 @@ def key_labels(sequence: QKeySequence, platform: str) -> list[str]:
 class Keycaps(QWidget):
     """Paint high-DPI key faces using the current theme and system key names."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, centered=False):
         super().__init__(parent)
+        self.centered = centered
         self.keys: list[str] = []
         self.setFixedHeight(32)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -159,7 +160,8 @@ class Keycaps(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setFont(font)
         scale = min(1.0, (self.width() - 2) / width)
-        painter.translate(1, (self.height() - 28 * scale) / 2)
+        x = (self.width() - width * scale) / 2 if self.centered else 1
+        painter.translate(x, (self.height() - 28 * scale) / 2)
         painter.scale(scale, scale)
         face = QLinearGradient(0, 0, 0, 24)
         face.setColorAt(0, wash.lighter(133) if dark else QColor("#ffffff"))

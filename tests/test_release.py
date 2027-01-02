@@ -61,6 +61,9 @@ def test_digests(tmp_path):
     if "-" in release["version"]:
         assert release["contents"](tmp_path, local=True) == (manifest, notes)
     assert release["build_id"] in notes
+    highlights = release["highlights"]()
+    assert highlights and highlights in notes
+    assert "### Build" not in highlights and "## " not in highlights
     assert release["capture_notes"]() in notes
     assert "HDR" in notes and "8K" in notes and "output resolution" in notes
     assert len(manifest.splitlines()) == 6

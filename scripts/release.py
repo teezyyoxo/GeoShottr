@@ -59,6 +59,14 @@ def capture_notes():
     return block.strip().replace("](docs/", f"]({source}/docs/")
 
 
+def highlights():
+    """Use the current build's changelog entry, including any previous release link."""
+    history = (ROOT / "CHANGELOG.md").read_text("utf8")
+    check_build(history)
+    entry = history.split(f"### Build `{build_id}`\n", 1)[1]
+    return re.split(r"^#{2,3} ", entry, maxsplit=1, flags=re.M)[0].strip()
+
+
 def contents(folder, local=False):
     names = {file.name for file in folder.iterdir()} - {manifest}
     if (not local and names != expected) or (local and not windows <= names <= expected):
@@ -87,6 +95,10 @@ def contents(folder, local=False):
     )
     notes = f"""## GeoShottr {display} · Build `{build_id}`
 
+{highlights()}
+
+### Downloads
+
 **Choose one Windows x64 download.** Both contain the same app.
 
 - **Installer** · Run `{installer}` for a Start menu entry and in-place upgrades.
@@ -94,14 +106,7 @@ def contents(folder, local=False):
 
 {platforms} Quit the previous version first. Close the simulator before updating add-ons in **••• → Settings → Toolbar**. The in-app updater checks stable releases only.
 
-### What’s new
-
-- Browse full-resolution photos with **←** and **→**. Choose **Edit** for six film looks, offline retouching and reversible edits. Gallery exports are SDR.
-- Group screenshots into flight folders manually or automatically. Connect SimBrief if you want route and aircraft details from a matching plan.
-- Customize flight captions, camera make and model in **Settings → Experimental**. Sync the tagged JPEG to Apple Photos and keep the lossless PNG.
-- Try two native capture options for Microsoft Flight Simulator 2024. Window capture saves one tagged file in PNG or JPEG mode, or two with **PNG + JPG**. Native and monitored captures also keep the source.
-
-In-flight controls and X-Plane 11 and 12 still need live testing. [Setup guide]({source}/docs/GUIDE.md) · [Changelog]({source}/CHANGELOG.md) · [Test results]({source}/docs/VALIDATION.md)
+[Setup guide]({source}/docs/GUIDE.md) · [Changelog]({source}/CHANGELOG.md) · [Test results]({source}/docs/VALIDATION.md)
 
 {capture_notes()}
 

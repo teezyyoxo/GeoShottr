@@ -1,5 +1,13 @@
 # GeoShottr preview checks
 
+## 2.1.0-dev2 · Windows x64 · Build `q7ar6m`
+
+All 177 automated tests passed with ExifTool available. Ruff and mypy passed. The installer passed isolated setup, upgrade, startup and removal checks. All 255 files in the [portable ZIP](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev2) matched the packaged application.
+
+The dashboard keeps the shortcut label, keycaps and **Change…** button centered at window heights of 548, 720 and 900 pixels. Tests covered recording, canceling, clearing, reserved keys, saving and reopening. The saved combination reached the SimConnect configuration. X-Plane display preferences remained separate for each edition.
+
+**Still to verify in flight** — Change the MSFS shortcut while connected, wait for **Ready** and check that only the new combination captures. Confirm it stays inactive when the simulator loses focus.
+
 ## 2.1.0-dev1 · Windows x64 · Build `mumxq3`
 
 The Windows build passed 175 automated tests with ExifTool available. Ruff lint and formatting checks and mypy passed. The tests use synthetic simulator responses and saved images. Live flights remain a separate check.

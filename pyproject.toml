@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geoshottr"
-version = "2.1.0-dev1"
+version = "2.1.0-dev2"
 description = "Geotag flight simulator screenshots without changing the image."
 requires-python = ">=3.11"
 license = "MIT"

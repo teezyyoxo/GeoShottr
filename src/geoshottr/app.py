@@ -33,7 +33,7 @@ from . import DISPLAY_VERSION as VERSION
 from . import ROOT, config, diagnostics, hdr
 from .access import tray_commands, tray_mark
 from .controls import Keycaps, Segments, glyph, load_ui_font, text_style
-from .dialogs import Preferences, Setup, Tour, button, combo, row, sim_options
+from .dialogs import Preferences, Setup, ShortcutDialog, Tour, button, combo, row, sim_options
 from .domain import aircraft
 from .engine import Engine
 from .flight_ui import Dispatch, Flights
@@ -97,6 +97,7 @@ def theme(cfg):
         QRadioButton#captureChoice QLabel#count {{background:{edge};color:{ink};}}
         QLabel#title {{font-size:21px;letter-spacing:-0.45px;}}
         QLabel#section {{font-size:17px;letter-spacing:-0.22px;}}
+        QLabel#captureShortcut {{font-size:16px;}}
         QLabel#muted {{color:{muted};font-size:13px;}}
         QLabel#status {{color:{live};}}
         QLabel#place {{font-size:19px;letter-spacing:-0.22px;}}
@@ -379,11 +380,18 @@ class Window(QMainWindow):
             if field is self.mode:
                 aside.addWidget(self.hint)
             field.currentIndexChanged.connect(self.quick_change)
-            aside.addSpacing(4)
-        self.shortcut = label("", "small")
-        self.keycaps = Keycaps()
+            if field is not self.unit:
+                aside.addSpacing(4)
+        aside.addStretch(1)
+        self.shortcut = label("", "captureShortcut")
+        self.shortcut.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.keycaps = Keycaps(centered=True)
+        self.shortcut_targets: list[str] = []
+        self.change_keys = button("Change…", self.change_shortcut)
+        self.change_keys.setAccessibleName("Change capture shortcut")
         aside.addWidget(self.shortcut)
         aside.addWidget(self.keycaps)
+        aside.addWidget(self.change_keys, 0, Qt.AlignmentFlag.AlignHCenter)
         aside.addStretch(1)
         self.active_route = label("", "small")
         aside.addWidget(self.active_route)
@@ -671,32 +679,52 @@ class Window(QMainWindow):
 
     def update_shortcut(self, kind):
         active = self.cfg.active("msfs")
+        self.shortcut_targets = []
         name = ""
         keys = ""
-        if not self.cfg.enabled:
-            text = ""
-        elif sys.platform == "win32" and active and self.cfg.direct and not kind.startswith("xp"):
+        text = ""
+        if sys.platform == "win32" and active and self.cfg.direct and not kind.startswith("xp"):
+            self.shortcut_targets = ["msfs"]
             name = TITLES.get(kind, TITLES[active[0]] if len(active) == 1 else FAMILIES["msfs"])
             keys = self.cfg.shortcut
-            text = "Capture shortcut" if keys else ""
-            if keys and (kind == "msfs2024" or (not kind and active == ["msfs2024"])):
+            text = "Capture shortcut"
+            if kind == "msfs2024" or (not kind and active == ["msfs2024"]):
                 if self.cfg.msfs2024_capture == "devmode":
                     text = "Prepare DevMode PNG"
                 elif self.cfg.msfs2024_capture == "simconnect":
                     text = "Native view shortcut"
-        elif kind.startswith("xp") or (not kind and not active):
+        elif kind.startswith("xp") or (not kind and not active and self.cfg.active("xp")):
             editions = self.cfg.active("xp")
             edition = kind if kind in TITLES else editions[0] if len(editions) == 1 else ""
+            self.shortcut_targets = [edition] if edition else editions
             keys = self.cfg.xp_shortcuts.get(edition, "")
             name = TITLES.get(edition, FAMILIES["xp"])
-            text = f"{name} shortcut" if keys else "Use X-Plane’s screenshot key"
-        else:
-            text = ""
+            text = f"{name} shortcut"
         self.shortcut.setText(text)
         self.shortcut.setVisible(bool(text))
+        self.change_keys.setVisible(bool(self.shortcut_targets))
         self.keycaps.set_sequence(QKeySequence.fromString(keys))
         self.keycaps.setVisible(bool(self.keycaps.keys))
         self.shortcut.setToolTip(f"{name} · {self.keycaps.accessibleName()}" if keys else "")
+
+    def change_shortcut(self):
+        if not self.shortcut_targets:
+            return
+        dialog = ShortcutDialog(self, self.shortcut_targets)
+        try:
+            if not dialog.exec() or dialog.cfg == self.cfg:
+                return
+            rebind = dialog.cfg.shortcut != self.cfg.shortcut
+            self.cfg = dialog.cfg
+            if rebind:
+                # SimConnect registers the chord when opening the connection.
+                self.restart()
+            else:
+                self.engine.config = self.cfg
+                self.state = ""
+                self.refresh()
+        finally:
+            dialog.deleteLater()
 
     def refresh(self):
         fix = self.engine.positions.nearest(self.cfg.sim)

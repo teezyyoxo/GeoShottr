@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0-dev2 · Dashboard shortcut
+
+### Build `q7ar6m`
+
+The dashboard now centers a larger **Capture shortcut** label and the keycaps in the sidebar. Click **Change…** beneath the keys to record a new MSFS shortcut or update the keys displayed for X-Plane.
+
+See the [full 2.1.0-dev1 release notes](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev1) for the rest of the preview.
+
 ## 2.1.0-dev1 · Flight folders, filmstrip and native capture
 
 ### Build `mumxq3`

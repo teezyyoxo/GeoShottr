@@ -62,7 +62,7 @@ Run `python scripts/places.py` only to update the bundled offline index. The Nat
 
 ## Releases
 
-The version in `pyproject.toml` is `2.1.0-dev1` for tag `v2.1.0-dev1`. About, installer names, downloads and release notes keep the preview suffix. Simulator packages use the numeric target. A preview can update to the matching stable version. PyInstaller includes a release marker only for the matching Git tag. Untagged builds of a numeric release show `-dev` in About. Run with `--gallery` to open the library first. Finish or skip the tour after closing Gallery to start the simulator connections on first use.
+The version in `pyproject.toml` is `2.1.0-dev2` for tag `v2.1.0-dev2`. About, installer names, downloads and release notes keep the preview suffix. Simulator packages use the numeric target. A preview can update to the matching stable version. PyInstaller includes a release marker only for the matching Git tag. Untagged builds of a numeric release show `-dev` in About. Run with `--gallery` to open the library first. Finish or skip the tour after closing Gallery to start the simulator connections on first use.
 
 For each new preview or release, put the version from `pyproject.toml` at the top of the changelog as a level-two heading. Run `python scripts/stamp_build.py "Describe the changes in this build"` once before packaging. This records a random six-character ID using lowercase letters and digits in both `src/geoshottr/build_info.py` and the changelog. Keep the two changes together. Repackaging the same build and running the platform jobs reuse the ID. The build and release scripts check it against the changelog. The release notes also include the marked capture callout from the README.
 
@@ -71,13 +71,13 @@ For each new preview or release, put the version from `pyproject.toml` at the to
 Build once and run the isolated installer test above. Keep the installer and portable ZIP from the same build. The portable EXE depends on its adjacent `_internal` folder. Attach both packages and the checksum file to the GitHub prerelease. Keep generated binaries out of the source commit.
 
 ```sh
-python scripts/release.py --local --tag v2.1.0-dev1
+python scripts/release.py --local --tag v2.1.0-dev2
 ```
 
 This writes `artifacts/SHA256SUMS.txt` and `build/notes.md`. The release notes also identify the EXE inside the ZIP. Create a draft with those notes and download its three assets into an empty `build/download` directory. Save the draft body as UTF-8 in `build/draft.md` and run the check below before publishing.
 
 ```sh
-python scripts/release.py --local --tag v2.1.0-dev1 --verify build/download
+python scripts/release.py --local --tag v2.1.0-dev2 --verify build/download
 ```
 
 ### Hosted builds

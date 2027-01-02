@@ -2,10 +2,10 @@
 
 ## Set up the desktop
 
-The [2.1.0-dev1 preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev1) is **Windows x64**, build `mumxq3`. Download one package. If upgrading, choose **••• → Quit** in the old app first. Close the simulator before installing or changing an add-on. Leave GeoShottr running on the same computer while flying.
+The [2.1.0-dev2 preview](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev2) is **Windows x64**, build `q7ar6m`. Download one package. If upgrading, choose **••• → Quit** in the old app first. Close the simulator before installing or changing an add-on. Leave GeoShottr running on the same computer while flying.
 
-- **Windows installer** — Run `GeoShottr-2.1.0-dev1-windows-x64-setup.exe` and leave **Set up GeoShottr and choose simulator add-ons** checked. To update a previous installation, use its existing folder. Open **Settings → Toolbar** to check for add-on updates.
-- **Windows portable** — Extract all of `GeoShottr-2.1.0-dev1-windows-x64.zip` into a new folder. Keep `GeoShottr.exe` beside `_internal` and launch it there. The portable and installed versions share your local profile. Quit one before starting the other.
+- **Windows installer** — Run `GeoShottr-2.1.0-dev2-windows-x64-setup.exe` and leave **Set up GeoShottr and choose simulator add-ons** checked. To update a previous installation, use its existing folder. Open **Settings → Toolbar** to check for add-on updates.
+- **Windows portable** — Extract all of `GeoShottr-2.1.0-dev2-windows-x64.zip` into a new folder. Keep `GeoShottr.exe` beside `_internal` and launch it there. The portable and installed versions share your local profile. Quit one before starting the other.
 
 These Windows previews are unsigned. To check either download, run `Get-FileHash -Algorithm SHA256 .\filename` in PowerShell with the downloaded file’s name. Compare it with the matching entry in the release notes or `SHA256SUMS.txt`.
 
@@ -23,6 +23,15 @@ The following options apply to [packages built from source](BUILD.md).
 3. Choose the format and altitude units, then click **Finish**. A new profile suggests **PNG + JPEG**. Upgrades keep your current format. GeoShottr creates the destination if needed, installs the selected add-ons and opens the main window. Return using the Windows system tray, macOS menu bar or a supported Linux desktop panel. Without a tray, reopen the app from its launcher.
 
 Open **••• → Settings** beside **Gallery** to manage your preferences. Select **Folders** to change the monitored folders or output location. Use the button at the far right to hide or show **Capture settings**. Your choice persists across launches. A SimBrief status and refresh button appear only after you configure an account.
+
+### Change the displayed shortcut
+
+Click **Change…** below the keycaps, press the new combination and select **Save**. **Cancel** leaves the current keys alone. **Clear** followed by **Save** removes the shortcut. The button stays available so you can set it again.
+
+- **Microsoft Flight Simulator** uses the same shortcut for both editions. Use Ctrl, Alt or Shift with a letter, number or F1–F11. Saving a different shortcut reconnects GeoShottr without restarting the simulator. Wait for **Ready** before capturing. If direct capture is disabled, enable it in **Settings → Capture** first.
+- **X-Plane** controls its own bindings. Change the shortcut in **X-Plane → Settings → Keyboard** and record the same combination in GeoShottr to update the dashboard for that edition.
+
+If you start each session with personal defaults, save those defaults again in Settings to include the new shortcut.
 
 Replay the tour from **Settings → General → Run setup tour**. You can adjust individual folders and filename filters in **Settings → Folders**. Use a specific filter for a folder shared with other games. The importer can read numbered screenshot paths from a 1.x `.env` file and leaves the file in place.
 
@@ -81,7 +90,7 @@ Every completed stroke can be undone, even after reopening the photo. Repairs fo
 
 ## Flight Folders
 
-In **2.1.0-dev1**, choose a mode on the second setup screen or under **Settings → Flights**.
+Choose a mode on the second setup screen or under **Settings → Flights**.
 
 - **Review manually** is the default. Captures go to the usual output folder. Open **Flights** to pick a session, correct the suggested airport codes and aircraft details, check the photos you want, and copy them into a new folder. The files you started with stay where they are.
 - **Automatic folders** sends each new capture directly to a dated route folder, such as `KFFC → KPDK · 2026-12-24 1635`. There is no extra flat copy. An incomplete route can start with **Unknown arrival**. A confirmed arrival updates the folder once exports and Gallery are closed. GeoShottr leaves the folder in place if you add other files, change the folder, or the operating system prevents the rename.

@@ -6,9 +6,9 @@
 
 GeoShottr saves a copy of your flight sim screenshot with the aircraft’s location and altitude. Find that coastline on a map later, right down to the turn you took over the harbor.
 
-**[Windows x64 installer](https://github.com/teezyyoxo/GeoShottr/releases/download/v2.1.0-dev1/GeoShottr-2.1.0-dev1-windows-x64-setup.exe)** · [Portable ZIP](https://github.com/teezyyoxo/GeoShottr/releases/download/v2.1.0-dev1/GeoShottr-2.1.0-dev1-windows-x64.zip) · [Release notes and SHA-256](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev1)
+**[Windows x64 installer](https://github.com/teezyyoxo/GeoShottr/releases/download/v2.1.0-dev2/GeoShottr-2.1.0-dev2-windows-x64-setup.exe)** · [Portable ZIP](https://github.com/teezyyoxo/GeoShottr/releases/download/v2.1.0-dev2/GeoShottr-2.1.0-dev2-windows-x64.zip) · [Release notes and SHA-256](https://github.com/teezyyoxo/GeoShottr/releases/tag/v2.1.0-dev2)
 
-**2.1.0-dev1** · Build `mumxq3` · Windows preview
+**2.1.0-dev2** · Build `q7ar6m` · Windows preview
 
 Run the installer for a Start menu shortcut and easy upgrades. Prefer to skip installation? Extract the entire portable ZIP and run **GeoShottr.exe**. Both downloads contain the same app. [Setup and help](docs/GUIDE.md) · [What’s new](CHANGELOG.md)
 
@@ -21,7 +21,7 @@ Run the installer for a Start menu shortcut and easy upgrades. Prefer to skip in
 
 ![GeoShottr over New York City with coordinates, altitude, a sample flight number and the capture shortcut](images/desktop.png)
 
-Open **••• → Settings** to manage folders and preferences. The button at the far right shows or hides **Capture settings**. GeoShottr remembers your choice. The dashboard above uses a saved flight sim screenshot with an example connection, registration and flight number.
+To change your MSFS shortcut, click **Change…** below the keycaps, press the new combination and choose **Save**. The far-right button shows or hides **Capture settings**. Open **••• → Settings** for folders and other preferences. The dashboard above uses a saved screenshot with an example connection, registration and flight number.
 
 ## Apple Photos
 
@@ -83,7 +83,7 @@ Place names are approximate. Tagged photos can include the simulated coordinates
 
 **Can I keep using my usual screenshot key?**
 
-Yes. Add the folder it saves to under **Settings → Folders**. GeoShottr’s own MSFS shortcut only works during a live flight with the sim in front. Change it or clear it under **Settings → Capture**.
+Yes. Add the folder it saves to under **Settings → Folders**. GeoShottr’s own MSFS shortcut only works during a live flight with the sim in front. Change or clear it on the dashboard or in **Settings → Capture**.
 
 **Why is my photo missing from the map?**
 

@@ -6,7 +6,7 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QDesktopServices,
     QFontDatabase,
@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QKeySequenceEdit,
     QLabel,
+    QLayout,
     QLineEdit,
     QMenu,
     QMessageBox,
@@ -93,7 +94,7 @@ def row(*widgets):
     return widget
 
 
-def shortcut_field(edit: QKeySequenceEdit, name: str):
+def shortcut_field(edit: QKeySequenceEdit, name: str, *, recording=False):
     """Show keycaps at rest and let Qt record a single native chord on activation."""
     edit.setAccessibleName(name)
     edit.setMaximumSequenceLength(1)
@@ -124,7 +125,94 @@ def shortcut_field(edit: QKeySequenceEdit, name: str):
     edit.keySequenceChanged.connect(preview)
     edit.editingFinished.connect(lambda: stack.setCurrentWidget(face))
     preview()
+    if recording:
+        record()
     return stack
+
+
+class ShortcutDialog(QDialog):
+    """Record the shortcut shown on the dashboard without editing unrelated settings."""
+
+    def __init__(self, parent, targets):
+        super().__init__(parent)
+        self.cfg = deepcopy(parent.cfg)
+        self.offline = parent.offline
+        msfs = "msfs" in targets
+        self.setWindowTitle("Change capture shortcut" if msfs else "Change displayed shortcut")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        hint = QLabel(
+            "Press Ctrl, Alt or Shift with a letter, digit or F1–F11. "
+            "The shortcut works during a flight with the simulator in front."
+            if msfs
+            else "Set the shortcut in X-Plane → Settings → Keyboard first. "
+            "Record the same keys here to display them on the dashboard."
+        )
+        hint.setFixedWidth(360)
+        hint.setWordWrap(True)
+        text_style(hint, "muted")
+        layout.addWidget(hint)
+        self.recorders: dict[str, QKeySequenceEdit] = {}
+        for target in targets:
+            name = FAMILIES["msfs"] if msfs else TITLES[target]
+            value = self.cfg.shortcut if msfs else self.cfg.xp_shortcuts.get(target, "")
+            title = QLabel(name)
+            text_style(title, "section")
+            layout.addWidget(title)
+            edit = QKeySequenceEdit(QKeySequence.fromString(value))
+            edit.installEventFilter(self)
+            self.recorders[target] = edit
+            field = shortcut_field(edit, name + " shortcut", recording=len(self.recorders) == 1)
+            field.setFixedHeight(42)
+            clear = button("Clear", edit.clear)
+            clear.setAutoDefault(False)
+            layout.addWidget(row(field, clear))
+        self.error = QLabel()
+        self.error.setFixedWidth(360)
+        self.error.setWordWrap(True)
+        self.error.setTextFormat(Qt.TextFormat.PlainText)
+        self.error.hide()
+        for recorder in self.recorders.values():
+            recorder.keySequenceChanged.connect(self.error.hide)
+        layout.addWidget(self.error)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel = button("Cancel", self.reject)
+        cancel.setAutoDefault(False)
+        actions.addWidget(cancel)
+        save = button("Save", self.accept, primary=True)
+        save.setDefault(True)
+        actions.addWidget(save)
+        layout.addLayout(actions)
+        self.recorders[targets[0]].setFocus()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            self.reject()
+            return True
+        return super().eventFilter(obj, event)
+
+    def accept(self):
+        for target, edit in self.recorders.items():
+            keys = edit.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+            if target == "msfs":
+                self.cfg.shortcut = keys
+            elif keys:
+                self.cfg.xp_shortcuts[target] = keys
+            else:
+                self.cfg.xp_shortcuts.pop(target, None)
+        try:
+            if self.offline:
+                self.cfg.validate()
+            else:
+                self.cfg.save()
+        except (OSError, ValueError) as exc:
+            self.error.setText(str(exc))
+            self.error.show()
+            return
+        super().accept()
 
 
 def sim_options(cfg):

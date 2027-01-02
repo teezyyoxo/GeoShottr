@@ -3,8 +3,8 @@ import sys
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QFontInfo
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QFont, QFontInfo, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -21,7 +21,13 @@ from geoshottr.app import Preferences, QApplication, Setup, Window, theme
 from geoshottr.build_info import BUILD_ID, REPOSITORY
 from geoshottr.captions import DEFAULT_CAPTION
 from geoshottr.controls import Dropdown
-from geoshottr.dialogs import AddonPath, CaptionEditor, NativeOptions, ToolbarConfirmation
+from geoshottr.dialogs import (
+    AddonPath,
+    CaptionEditor,
+    NativeOptions,
+    ShortcutDialog,
+    ToolbarConfirmation,
+)
 from geoshottr.domain import Fix
 from geoshottr.folderguide import FolderGuide
 
@@ -549,6 +555,108 @@ def test_main_menu_and_sidebar_toggle(monkeypatch):
     finally:
         window.finish()
         window.hide()
+
+
+def test_dashboard_shortcut_centering_and_recording(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    monkeypatch.setattr(config, "SETTINGS", tmp_path / "settings.json")
+    monkeypatch.setattr(Window, "has_tray", lambda self: False)
+    cfg = config.Settings(enabled=["msfs2024"], plugins=[], sim="msfs2024", theme="Dark")
+    theme(cfg)
+    w = Window(cfg, offline=True)
+    try:
+        w.show()
+        w.timer.stop()
+        w.update_shortcut("msfs2024")
+        if sys.platform == "win32":
+            below = next(
+                label
+                for label in w.capture_panel.findChildren(QLabel)
+                if label.text() == "Output folder"
+            )
+            for height in (548, 720, 900):
+                w.resize(960, height)
+                app.processEvents()
+                top = w.shortcut.y() - w.unit.geometry().bottom()
+                bottom = below.y() - w.change_keys.geometry().bottom()
+                assert abs(top - bottom) <= 1 and top > 0
+                for item in (w.shortcut, w.keycaps, w.change_keys):
+                    assert abs(item.geometry().center().x() - w.capture_panel.rect().center().x()) <= 1
+                assert w.keycaps.centered and w.shortcut.alignment() == Qt.AlignmentFlag.AlignCenter
+                assert w.shortcut.font().pixelSize() > 13
+            assert w.change_keys.text() == "Change…"
+            # Exercise the actual modal, including saving to an isolated profile.
+            w.offline, w.setting_up = False, True
+            generation = w.generation
+
+            def record():
+                dialog = app.activeModalWidget()
+                assert isinstance(dialog, ShortcutDialog)
+                edit = dialog.recorders["msfs"]
+                QTest.keyClick(edit, Qt.Key.Key_J, Qt.KeyboardModifier.ControlModifier)
+                dialog.accept()
+
+            QTimer.singleShot(0, record)
+            w.change_keys.click()
+            assert w.generation == generation + 1
+            assert w.keycaps.keys == ["Ctrl", "J"]
+            assert w.engine.config.shortcut == config.load().shortcut == "Ctrl+J"
+            assert cfg.shortcut == "Ctrl+Shift+G"
+            w.offline = True
+            w.cfg.shortcut = ""
+            w.update_shortcut("msfs2024")
+            assert w.keycaps.isHidden() and w.change_keys.isVisible()
+        w.cfg.enabled = []
+        w.update_shortcut("")
+        assert w.change_keys.isHidden() and w.shortcut.isHidden() and w.keycaps.isHidden()
+    finally:
+        w.finish()
+        w.hide()
+
+
+def test_shortcut_dialog_validation_cancel_and_xplane(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    cfg = config.Settings(enabled=["xp11", "xp12"], plugins=[], xp_shortcuts={"xp11": "Shift+F2"})
+    w = Window(cfg, offline=True)
+    try:
+        dialog = ShortcutDialog(w, ["msfs"])
+        dialog.show()
+        app.processEvents()
+        edit = dialog.recorders["msfs"]
+        assert edit.hasFocus()
+        QTest.keyClick(edit, Qt.Key.Key_Escape)
+        assert not dialog.isVisible() and cfg.shortcut == "Ctrl+Shift+G"
+        dialog.show()
+        for bad in ("G", "Alt+F4", "Ctrl+W"):
+            edit.setKeySequence(QKeySequence.fromString(bad))
+            dialog.accept()
+            assert dialog.isVisible() and dialog.error.isVisible()
+            assert cfg.shortcut == "Ctrl+Shift+G"
+        edit.clear()
+        dialog.accept()
+        assert dialog.result() and not dialog.cfg.shortcut
+
+        w.update_shortcut("")
+        assert w.shortcut_targets == ["xp11", "xp12"]
+        w.update_shortcut("xp12")
+        assert w.shortcut_targets == ["xp12"]
+
+        def record_xp(dialog):
+            dialog.recorders["xp12"].setKeySequence(QKeySequence.fromString("Shift+F8"))
+            dialog.accept()
+            return dialog.result()
+
+        monkeypatch.setattr(ShortcutDialog, "exec", record_xp)
+        generation = w.generation
+        w.change_shortcut()
+        w.update_shortcut("xp12")
+        assert w.keycaps.keys == ["Shift", "F8"]
+        assert w.cfg.xp_shortcuts == {"xp11": "Shift+F2", "xp12": "Shift+F8"}
+        assert w.cfg.shortcut == cfg.shortcut and w.generation == generation
+    finally:
+        w.finish()
+        w.hide()
 
 
 def test_ui(tmp_path, monkeypatch):
